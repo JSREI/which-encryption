@@ -1,0 +1,73 @@
+{
+  "name": "which-encryption",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "粘贴字符串，识别它是什么编码 / 加密 / 哈希，以及对应的概率",
+  "homepage": "https://jsrei.github.io/which-encryption/",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run build:lib && tsc --noEmit && vite build && npm run build:agent",
+    "build:lib": "esbuild src/core/index.ts --bundle --format=esm --platform=neutral --target=es2020 --outfile=public/lib/which-encryption.mjs && tsc -p tsconfig.lib.json",
+    "build:agent": "node scripts/build-agent.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  },
+  "bin": {
+    "which-encryption": "bin/which-encryption.mjs",
+    "which-encryption-mcp": "bin/which-encryption-mcp.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./public/lib/index.d.ts",
+      "default": "./public/lib/which-encryption.mjs"
+    },
+    "./mcp": "./bin/which-encryption-mcp.mjs"
+  },
+  "files": [
+    "bin/",
+    "public/lib/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JSREI/which-encryption.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JSREI/which-encryption/issues"
+  },
+  "keywords": [
+    "encryption",
+    "encoding",
+    "base64",
+    "jwt",
+    "hash",
+    "md5",
+    "sha256",
+    "identification",
+    "reverse-engineering",
+    "jsrei",
+    "mcp",
+    "agent"
+  ]
+}
