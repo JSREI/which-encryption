@@ -54,9 +54,15 @@ npm test             # 运行识别引擎测试
 npm run build        # 构建 web + 库 + CLI/MCP 产物
 ```
 
-部署：推送到 `main` 后由 GitHub Actions 自动发布到 GitHub Pages。
+部署：推送到 `main` 后由 GitHub Actions 自动构建并发布到 <https://jsrei.github.io/which-encryption/>。
+首次部署需要在仓库 **Settings → Pages → Source** 选择 **GitHub Actions**（本仓库已配置）。
 
 ## 二、给 Agent 用：CLI / MCP / npm 库
+
+**线上已发布**：
+
+- 网页：<https://jsrei.github.io/which-encryption/>
+- 浏览器可直接 import 的库：`https://jsrei.github.io/which-encryption/lib/which-encryption.mjs`
 
 同一套识别逻辑有三种对接方式。
 
@@ -140,7 +146,17 @@ interface AnalysisResult {
 }
 ```
 
-## 三、项目结构
+## 三、测试
+
+```bash
+npm run build   # 集成测试依赖 bin/ 产物
+npm test        # 42 个测试：识别引擎、误报回归、CLI 与 MCP 握手
+```
+
+集成测试直接驱动 `bin/which-encryption.mjs` 与 `bin/which-encryption-mcp.mjs`，
+验证 CLI 参数、JSON 输出和 stdio JSON-RPC 调用链。
+
+## 四、项目结构
 
 ```text
 src/
