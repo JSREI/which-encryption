@@ -112,3 +112,41 @@ describe('概率一致性', () => {
     }
   });
 });
+
+describe('误报回归', () => {
+  const topId = (s: string) => analyze(s).top?.id;
+
+  it('CSS 颜色值不应被当作 Base64', () => {
+    expect(topId('#1e3a8a')).toBe('plain-text');
+  });
+
+  it('短 hex 片段不应被当作 Base64', () => {
+    expect(topId('02f0a3')).toBe('plain-text');
+  });
+
+  it('HTTP 头名 / 标识符不应被当作 Base64URL 片段', () => {
+    expect(topId('X-Request-Signature')).toBe('plain-text');
+    expect(topId('X-Auth-Token')).toBe('plain-text');
+  });
+
+  it('纯 0/1 串只命中二进制，不同时命中 hex', () => {
+    const r = analyze('0011000100110010');
+    expect(r.top?.id).toBe('binary-string');
+    expect(r.candidates.some((c) => c.id === 'hex')).toBe(false);
+  });
+
+  it('纯数字串不会被算成哈希摘要', () => {
+    const r = analyze('12345678901234567890123456789012');
+    expect(r.candidates.some((c) => c.id.startsWith('hash-'))).toBe(false);
+  });
+});
+
+describe('短串合法 Base64', () => {
+  it('带填充的单字节 Base64 能识别', () => {
+    expect(analyze('MA==').top?.id).toBe('base64');
+  });
+
+  it('短 Base64 能识别', () => {
+    expect(analyze('AQAB').top?.id).toBe('base64');
+  });
+});

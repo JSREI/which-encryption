@@ -26,6 +26,8 @@ export function detectBase64(ctx: DetectionContext): CandidateDraft[] {
   if (coreLen < 4 && st.equals < 2) return [];
   // 纯数字串（如时间戳）虽然落在字母表里，但不可能是 Base64
   if (/^[0-9]+$/.test(s.replace(/=+$/, ''))) return [];
+  // 短 hex 串（颜色值、ID 片段等）没有大小写混合与填充，更可能是 hex 而非 Base64
+  if (s.length <= 12 && /^[0-9a-fA-F]+$/.test(s.trim())) return [];
   const alphaChars = st.lower + st.upper + st.digit + st.plus + st.slash;
   if (alphaChars / coreLen < 0.95) return [];
 
@@ -142,6 +144,10 @@ export function detectBase64UrlSegment(ctx: DetectionContext): CandidateDraft[] 
   if (!/[_-]/.test(s)) return [];
   // UUID / GUID 也符合 base64url 字母表，这里必须排除
   if (/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(s)) return [];
+  // 普通标识符（HTTP 头名、变量名、CSS 类名）也是单词 + 连字符/下划线，
+  // 真正的 base64url 片段通常同时含数字且没有连续小写单词结构
+  if (!/[0-9]/.test(s) && /[a-z]{3,}/.test(s) && !/[A-Z]/.test(s)) return [];
+  if (/^[A-Za-z]+(?:[-_][A-Za-z]+)+$/.test(s)) return [];
   const dec = decodeBase64(s);
   if (!dec.bytes) return [];
   return [
@@ -214,6 +220,8 @@ export function detectBase58(ctx: DetectionContext): CandidateDraft[] {
 export function detectHex(ctx: DetectionContext): CandidateDraft[] {
   const raw = ctx.s.replace(/^0x/i, '');
   if (!/^[0-9a-fA-F]+$/.test(raw) || raw.length < 8) return [];
+  // 纯 0/1 串按二进制处理，避免同一个串同时命中 hex 与 binary
+  if (/^[01]+$/.test(raw)) return [];
   const isEven = raw.length % 2 === 0;
   if (!isEven) {
     // 只有很短时才可能是地址之类，否则奇数 hex 几乎没有意义
@@ -447,7 +455,7 @@ export function detectBinaryString(ctx: DetectionContext): CandidateDraft[] {
       id: 'binary-string',
       name: '二进制字符串',
       category: 'encoding',
-      score: byteAligned ? 0.64 : 0.3,
+      score: byteAligned ? 0.86 : 0.3,
       note: byteAligned
         ? `每 8 位成组${text ? `，解码为：${preview(text)}` : '，可还原为字节'}` : '二进制字符，但长度不足以按字节对齐',
       evidence: [`长度 ${s.length}，全部为 0/1`],

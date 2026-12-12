@@ -203,7 +203,9 @@ function ViewTabs({ view, setView }: { view: 'overview' | 'decode'; setView: (v:
 
 function CopyLine({ text }: { text: string }) {
   const { copied, copy } = useClipboard();
-  const libUrl = `${location.origin}${location.pathname.replace(/\/?$/, '/')}lib/which-encryption.mjs`;
+  // 站点部署在子路径下（/which-encryption/），库位于同目录的 lib/
+  const base = location.pathname.endsWith('/') ? location.pathname : `${location.pathname}/`;
+  const libUrl = new URL('lib/which-encryption.mjs', `${location.origin}${base}`).href;
   const snippet = `const { analyze } = await import('${libUrl}');\nconsole.log(analyze(${JSON.stringify(text)}).top)`;
   const short = text.length > 28 ? text.slice(0, 28) + '…' : text;
   return (
@@ -313,12 +315,12 @@ function App() {
           <TopLine top={result.top!} candidates={result.candidates} />
           <ViewTabs view={view} setView={setView} />
           {view === 'overview' ? (
-            <Rows candidates={result.candidates} active={activeCandidate} onSelect={(id) => setActiveCandidate(id)} />
+            <>
+              <Rows candidates={result.candidates} active={activeCandidate} onSelect={(id) => setActiveCandidate(id)} />
+              {result.decodeChain.length > 0 && <Scan chain={result.decodeChain} />}
+            </>
           ) : (
             <DecodeSteps steps={result.decodeChain} />
-          )}
-          {result.decodeChain.length > 0 && (
-            <Scan chain={result.decodeChain} />
           )}
           <CopyLine text={input.trim()} />
         </section>
