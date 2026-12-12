@@ -21,7 +21,7 @@ interface Probe {
 const BY_LENGTH: Probe[] = [
   { hexLen: 32, algorithms: ['md5', 'md4'], score: 0.9, note: '32 个 hex 字符 = 16 字节摘要，最常见的对应 MD5' },
   { hexLen: 40, algorithms: ['sha1'], score: 0.86, note: '40 个 hex 字符 = 20 字节，对应 SHA-1' },
-  { hexLen: 48, algorithms: ['sha384'], score: 0.7, note: '48 个 hex 字符 = 24 字节，对应 SHA-384（或截断的 SHA-512）' },
+  { hexLen: 96, algorithms: ['sha384'], score: 0.85, note: '96 个 hex 字符 = 48 字节，对应 SHA-384' },
   { hexLen: 56, algorithms: ['sha224'], score: 0.55, note: '56 个 hex 字符 = 28 字节，对应 SHA-224' },
   { hexLen: 64, algorithms: ['sha256'], score: 0.86, note: '64 个 hex 字符 = 32 字节，对应 SHA-256' },
   { hexLen: 128, algorithms: ['sha512'], score: 0.8, note: '128 个 hex 字符 = 64 字节，对应 SHA-512' },
@@ -47,7 +47,7 @@ export function detectHexHash(ctx: DetectionContext, plaintext?: string): Candid
       if (matchHash(algo, raw, plaintext)) {
         out.push({
           id: `hash-${algo}`,
-          name: `${algo.toUpperCase()} 哈希（已校验）`,
+          name: `${displayAlgo(algo)} 哈希（已校验）`,
           category: 'hash',
           score: 0.98,
           note: `用你提供的明文计算 ${algo.toUpperCase()}，结果与输入完全一致`,
@@ -85,7 +85,7 @@ export function detectHexHash(ctx: DetectionContext, plaintext?: string): Candid
       const md4Hedge = a === 'md4' ? 0.6 : 1;
       out.push({
         id: `hash-${a}`,
-        name: `${a.toUpperCase()}${sameLen ? '（长度匹配）' : ''}`,
+        name: `${displayAlgo(a)}${sameLen ? '（长度匹配）' : ''}`,
         category: 'hash',
         score: (sameLen ? score * 0.52 : score) * md4Hedge,
         note: sameLen
@@ -107,7 +107,7 @@ export function detectHexHash(ctx: DetectionContext, plaintext?: string): Candid
       id: 'hash-crc32',
       name: 'CRC32',
       category: 'hash',
-      score: 0.4,
+      score: 0.62,
       note: '8 位 hex 常见于 CRC32 校验值，或截断过的哈希',
       evidence: ['长度 8 = 4 字节'],
       algorithm: 'crc32',
@@ -119,9 +119,15 @@ export function detectHexHash(ctx: DetectionContext, plaintext?: string): Candid
 }
 
 /** Base64 包裹的摘要：解码后是 16/20/32/48/64 字节的随机数据 */
-export function detectBase64Digest(_ctx: DetectionContext, bytes: Uint8Array | null): CandidateDraft[] {
+export function detectBase64Digest(ctx: DetectionContext, bytes: Uint8Array | null): CandidateDraft[] {
   if (!bytes) return [];
+  // 纯 hex 的输入（如 hex 编码的明文）本身就是 hex 字节串，
+  // 再叠一个「base64 封装摘要」属过度解读，直接跳过
+  const s = ctx.s.replace(/^0x/i, '');
+  if (/^[0-9a-fA-F]+$/.test(s) && s.length % 2 === 0) return [];
   const n = bytes.length;
+  // 摘要封装至少要 16 字节，短于此的证据过弱
+  if (n < 16) return [];
   const byLen: Record<number, string[]> = {
     16: ['MD5', 'MD4'],
     20: ['SHA-1'],
@@ -131,16 +137,43 @@ export function detectBase64Digest(_ctx: DetectionContext, bytes: Uint8Array | n
   };
   const algs = byLen[n];
   if (!algs) return [];
+  // 只是「解码后长度等于摘要长度」证据太弱：AES 密文、随机数据也常是这个长度。
+  // 要求字节分布足够随机（接近均匀，无明显结构/重复），才怀疑是摘要封装。
+  const distinct = new Set(bytes).size;
+  // 16 字节时最多只有 16 个不同字节；要求至少 3/4 的字节空间被用到
+  if (distinct < Math.min(12, Math.floor(n * 0.4))) return [];
+  // 短样本（16-20 字节）熵天然偏低，只看是否接近理论最大值的 2/3
+  const byteEntropy = shannonBytes(bytes);
+  const entropyFloor = Math.log2(n) * 0.65;
+  if (byteEntropy < entropyFloor) return [];
   const names = algs.join(' / ');
   return [
     {
       id: 'base64-digest',
       name: `Base64 封装的 ${names} 摘要`,
       category: 'hash',
-      score: clamp(0.3 + (n >= 16 ? 0.06 : 0)),
+      score: clamp(0.72 + (n >= 16 ? 0.06 : 0)),
       note: `Base64 解码后正好是 ${n} 字节 ${names} 摘要，常见于 API 签名`,
       evidence: [`解码长度 ${n} 字节与服务端摘要输出一致`],
       algorithm: algs[0].toLowerCase().replace('-', '') as never,
     },
   ];
+}
+
+/** SHA1 -> SHA-1 / SHA224 -> SHA-224 / MD5 保持原样 */
+function displayAlgo(algo: string): string {
+  const m = /^(sha)(\d+)$/.exec(algo);
+  return m ? `${m[1].toUpperCase()}-${m[2]}` : algo.toUpperCase();
+}
+
+/** 字节级香农熵（0-8） */
+function shannonBytes(bytes: Uint8Array): number {
+  const counts = new Map<number, number>();
+  for (const b of bytes) counts.set(b, (counts.get(b) ?? 0) + 1);
+  let h = 0;
+  for (const c of counts.values()) {
+    const p = c / bytes.length;
+    h -= p * Math.log2(p);
+  }
+  return h;
 }

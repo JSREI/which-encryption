@@ -122,8 +122,12 @@ function detectCandidates(ctx: DetectionContext, opts: { maxCandidates: number; 
 
   const result = normalize(drafts);
 
-  // 没有任何候选：给出「普通文本」兜底
-  if (!result.length && ctx.length > 0) {
+  // 候选分数太弱（例如仅字母表匹配、无任何解码证据）时不强行给结论；
+  // 单一弱候选会被归一化成 100%，这会误导用户，所以退回普通文本兜底。
+  const weak = result.length > 0 && (result[0].rawScore ?? 0) < 0.3;
+
+  // 没有任何候选，或只有很弱的候选：给出「普通文本」兜底
+  if ((!result.length || weak) && ctx.length > 0) {
     return [
       {
         id: 'plain-text',

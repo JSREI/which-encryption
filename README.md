@@ -31,7 +31,7 @@ which-encryption 会把候选按概率排序，给出**依据**，并尝试**逐
 | 类别 | 内容 |
 | --- | --- |
 | 编码 | Base64 / Base64URL / Base32 / Base58、Hex、URL 百分号编码、GB2312/GBK（含老式 `escape()`）、HTML 实体、Unicode 转义、摩尔斯、二进制串、ASCII 十进制、多层编码套娃 |
-| 哈希 | MD4 / MD5 / SHA-1 / SHA-224 / SHA-256 / SHA-384 / SHA-512 / CRC32，支持提供明文精确校验 |
+| 哈希 | MD4 / MD5 / SHA-1 / SHA-224 / SHA-256 / SHA-384 / SHA-512 / CRC32，支持提供明文精确校验；能识别 Base64 封装的摘要 |
 | 加密 / 令牌 | JWT（含 Header/Payload 解析、`alg=none` 预警）、AES-CBC/GCM 密文形态、RSA 密文、PEM 密钥 |
 | 数据 | UUID、Base58Check（比特币地址 / WIF）、Unix 时间戳、数字 ID |
 
@@ -45,7 +45,45 @@ which-encryption 会把候选按概率排序，给出**依据**，并尝试**逐
 - 内置 GB2312 常用汉字表，用于识别老式中文 URL 编码；
 - 概率来自每个检测器的原始分数归一化，并对「已精确校验」的结果加权。
 
-## 一、本地开发与部署
+## 一、参考的检测思路
+
+设计时对照了几个成熟项目，只借鉴「判定原理」，没有直接搬代码：
+
+| 项目 | 借鉴的点 | 在本项目中的落点 |
+| --- | --- | --- |
+| [Ciphey](https://github.com/bee-san/Ciphey) | 用 **checker 组合**判定「解出来是不是明文」，而不是只匹配格式；明文检查采用英文词表 + 四元组统计 + JSON/代码结构 | 解码链的「是否继续向下解」、`textLikelihood`、plain-text 兜底 |
+| [lemmeknow](https://github.com/swanandx/lemmeknow)（Ciphey 的格式库） | 120+ 条带 **Rarity** 等级的格式正则；匹配后还要做「可信度」二次校验（URL 必须有 scheme 等） | 候选的原始分数按「结构确定程度」分层；弱匹配不给 100% |
+| [Name-That-Hash](https://github.com/HashPals/Name-That-Hash) | 用 hexcat / hashcat 的 **原型正则 + 流行度排序**：32 位 hex 同时命中 MD5/MD4/NTLM 等，按常见程度排序 | 哈希按长度出候选、同长算法按使用频率排序（MD5 优先于 MD4），并提供 hashcat 模式线索 |
+| [hashID](https://github.com/psypanda/hashID) / hash-identifier | 覆盖带前缀 / 带盐的哈希形态（`$md5$`、`md5:salt`）；**长度表必须准确** | 修正了 SHA-384 长度（96 hex 而非 48），补齐 SHA-224 实现 |
+
+关键结论：**「长度 + 正则」只能给出候选，不能给出概率**。所以本项目把「格式匹配」与「内容可信度」分开打分，再用归一化得到概率；「弱匹配」不会因为只有一个候选就被归一化成 100%。
+
+## 二、靶场（评测识别能力）
+
+靶场是确定性生成的样本集，知道每条的**真值**，用来量化而不是凭感觉判断「准不准」。
+
+```bash
+npm run build:agent
+node bin/which-encryption-range.mjs        # 人类可读报告
+node bin/which-encryption-range.mjs --json # 机器可读
+```
+
+当前指标（40 个正样本 / 18 个负样本）：
+
+| 指标 | 结果 |
+| --- | --- |
+| top-1 命中 | 40/40（100%） |
+| top-3 命中 | 40/40 |
+| MRR | 1.000 |
+| 负样本误报 | 0/18 |
+
+样本覆盖：Base64 各种形态、Base32、Hex、URL（UTF-8 / GB2312）、HTML 实体、Unicode 转义、二进制、摩尔斯、ASCII 十进制、多层嵌套、7 种哈希、JWT、AES 形态、PEM、UUID、时间戳、Base58Check；负样本包括普通中英文、驼峰变量名、HTTP 头名、CSS 颜色、版本号、日期、手机号等。
+
+另有一组**独立验证集**（样本直接取自 Python `hashlib` / `base64` 的标准输出，不是本引擎自己生成的），用于防止「对着自己造的样本过拟合」，已纳入 `tests/range.test.ts`。正是这组样本暴露并修掉了 SHA-384 长度错误。
+
+> 靶场指标来自我们自己构造的样本，只能说明「在这些形态上没退化」，不等于对任意未知字符串都 100%。要提升泛化能力，最直接的方式是把真实遇到的样本补进 `src/core/range.ts`。
+
+## 三、本地开发与部署
 
 ```bash
 npm install
@@ -57,7 +95,7 @@ npm run build        # 构建 web + 库 + CLI/MCP 产物
 部署：推送到 `main` 后由 GitHub Actions 自动构建并发布到 <https://jsrei.github.io/which-encryption/>。
 首次部署需要在仓库 **Settings → Pages → Source** 选择 **GitHub Actions**（本仓库已配置）。
 
-## 二、给 Agent 用：CLI / MCP / npm 库
+## 四、给 Agent 用：CLI / MCP / npm 库
 
 **线上已发布**：
 
@@ -113,7 +151,8 @@ Claude Code、Cursor、其它支持 MCP 的 Agent 上。
 
 - `analyze_text`：返回概率排序的候选 + 依据；
 - `explain_encoding`：只给最可能的结论与解码链；
-- `decode_chain`：逐层解码。
+- `decode_chain`：逐层解码；
+- `run_range`：运行靶场，返回命中率与误报数。
 
 ### 3. npm 库 / 浏览器模块
 
@@ -146,7 +185,7 @@ interface AnalysisResult {
 }
 ```
 
-## 三、测试
+## 五、测试
 
 ```bash
 npm run build   # 集成测试依赖 bin/ 产物
@@ -156,7 +195,7 @@ npm test        # 42 个测试：识别引擎、误报回归、CLI 与 MCP 握�
 集成测试直接驱动 `bin/which-encryption.mjs` 与 `bin/which-encryption-mcp.mjs`，
 验证 CLI 参数、JSON 输出和 stdio JSON-RPC 调用链。
 
-## 四、项目结构
+## 六、项目结构
 
 ```text
 src/
@@ -165,8 +204,10 @@ src/
 │   ├── detect/        编码 / 哈希 / 加密结构检测器
 │   ├── decoders.ts    逐层解码链
 │   ├── hashes.ts      MD5/SHA 等手写实现
-│   └── gb2312.ts      中文编码表
-├── agent/             CLI / MCP server / 格式化
+│   ├── gb2312.ts      中文编码表
+│   ├── range.ts       靶场样本（确定性生成 + 独立验证集）
+│   └── range-runner.ts 靶场指标统计
+├── agent/             CLI / MCP server / 靶场报告 / 格式化
 ├── main.tsx           React 界面
 public/lib/            发布的浏览器库（构建产物）
 ```

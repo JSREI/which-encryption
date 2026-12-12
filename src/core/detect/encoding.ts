@@ -26,8 +26,11 @@ export function detectBase64(ctx: DetectionContext): CandidateDraft[] {
   if (coreLen < 4 && st.equals < 2) return [];
   // 纯数字串（如时间戳）虽然落在字母表里，但不可能是 Base64
   if (/^[0-9]+$/.test(s.replace(/=+$/, ''))) return [];
-  // 短 hex 串（颜色值、ID 片段等）没有大小写混合与填充，更可能是 hex 而非 Base64
-  if (s.length <= 12 && /^[0-9a-fA-F]+$/.test(s.trim())) return [];
+  // 短 hex 串（颜色值、ID 片段等）大多含数字；纯字母（如 AAAA）更可能是 Base64
+  if (s.length <= 12 && /^[0-9a-fA-F]+$/.test(s.trim()) && /[0-9]/.test(s)) return [];
+  // 普通标识符（变量名 / 方法名 / 驼峰命名）也能通过字母表检查，
+  // 但真实 Base64 几乎不会出现「连续 8 个以上纯字母且无大小写-数字交替」
+  if (st.equals === 0 && looksLikeIdentifier(s)) return [];
   const alphaChars = st.lower + st.upper + st.digit + st.plus + st.slash;
   if (alphaChars / coreLen < 0.95) return [];
 
@@ -84,6 +87,16 @@ export function detectBase64(ctx: DetectionContext): CandidateDraft[] {
   // 字母表层面：Base64 字母表 = 6 位的 64 字符集；不论内容是不是文本，
   // 只要整串符合约束、长度合法，就有较高的实际概率。
   let structural = 0.55 + (coreLen >= 20 ? 0.15 : 0) + (dec.padded ? 0.1 : 0);
+  // 纯字母且解码结果不是可读文本：字母表匹配的弱信号，不能让它当冠军。
+  // 例外：全大写短串（AQAB/AAAA）是常见 base64 控制值，解码出连续零字节或
+  // 高位字节很常见，允许它们以中等分进入候选。
+  if (/^[A-Za-z]+$/.test(s.replace(/=+$/, '')) && utf8Printable(bytes) === null) {
+    // AQAB/AAAA 这类短控制值解码后是 0-31 的字节，属于「有意义的协议字段」；
+    // SECRET 之类解码出混合字节，且字母表匹配本身没有证据，按弱信号处理。
+    const controlBytes = bytes.every((b) => b < 0x20);
+    const shortCaps = coreLen <= 8 && s === s.toUpperCase();
+    structural = shortCaps && (controlBytes || bytes.every((b) => b === 0)) ? 0.42 : 0.12;
+  }
   // 若整串同时是合法 hex 且长度对应摘要，更可能是哈希而不是 Base64
   if (/^[0-9a-fA-F]+$/.test(s) && s.length % 8 === 0) structural -= 0.2;
   if (base58Like) structural -= 0.25;
@@ -95,6 +108,44 @@ export function detectBase64(ctx: DetectionContext): CandidateDraft[] {
   if (!best.evidence.length) best.evidence = [`长度 ${coreLen}，全部字符在 Base64 字母表内`];
   candidates.unshift(best);
   return candidates;
+}
+
+/**
+ * 判断一个字符串是否更像编程标识符而不是编码：
+ * 完全由字母组成、或驼峰/下划线命名、没有填充符与数字乱序。
+ */
+function looksLikeIdentifier(s: string): boolean {
+  const t = s.replace(/=+$/, '');
+  // 纯字母串几乎不会是 base64。全大写也不足以说明是编码——
+  // SECRET / MAGIC 这类单词同样全大写，因此只有满足以下之一才放过：
+  //   * 带填充（base64 的强信号）
+  //   * 含 + / 或至少 2 位数字（base64 常见字符混合）
+  //   * 长度 >= 12 且字母分布不像英文单词（这里用「能否被视作常见词」的启发式）
+  if (/^[A-Za-z]+$/.test(t)) {
+    // 带填充 → 肯定是 base64
+    if (s.includes('=')) return false;
+    // 短串（<=8）在控制字段里大量出现（AQAB / AAAA），保留
+    if (t.length <= 8) return false;
+    // 长纯字母串：check 是否是「像英文单词」的形态，是则当标识符
+    return !/^[A-Z]{6,}$/.test(t) && looksLikeWord(t);
+  }
+  if (/^[A-Za-z]+(?:_[A-Za-z]+)+$/.test(t)) return true; // snake_case
+  // 驼峰：小写开头 + 中间大写 + 结尾字母，且没有数字
+  if (/^[A-Za-z]{2,}(?:[A-Z][a-z]+)+$/.test(t) && !/[0-9]/.test(t)) return true;
+  return false;
+}
+
+/** 粗粒度判断：是否是像英文单词/标识符的纯字母串，而不是随机字母 */
+function looksLikeWord(t: string): boolean {
+  if (t.length < 4) return false;
+  // 至少有元音，且不是「全辅音/无规律」
+  const vowels = (t.match(/[aeiouAEIOU]/g) ?? []).length;
+  if (vowels / t.length < 0.2) return false;
+  // 连续 5 个以上辅音/无元音片段，更像随机串而不是单词
+  if (!/[aeiouAEIOU]{1,}[\s]?/i.test(t)) return false;
+  // 驼峰/大小写交替更像标识符
+  if (/[A-Z]+[a-z]+/.test(t)) return true;
+  return true;
 }
 
 function preview(s: string): string {
@@ -222,6 +273,8 @@ export function detectHex(ctx: DetectionContext): CandidateDraft[] {
   if (!/^[0-9a-fA-F]+$/.test(raw) || raw.length < 8) return [];
   // 纯 0/1 串按二进制处理，避免同一个串同时命中 hex 与 binary
   if (/^[01]+$/.test(raw)) return [];
+  // 纯数字串只有 0-9，不可能是 hex 字节编码（hex 至少需要 a-f 之一）
+  if (/^[0-9]+$/.test(raw) && !/[a-f]/.test(raw.toLowerCase())) return [];
   const isEven = raw.length % 2 === 0;
   if (!isEven) {
     // 只有很短时才可能是地址之类，否则奇数 hex 几乎没有意义
@@ -243,10 +296,10 @@ export function detectHex(ctx: DetectionContext): CandidateDraft[] {
     }
   }
 
-  // 常见定长 hex：MD5(32) / SHA-1(40) / SHA-256(64) 等，交给 hash 检测器给更高分
-  const special: Record<number, string> = { 32: 'MD5', 40: 'SHA-1', 64: 'SHA-256/SHA-512 的一半' };
-  // 长度正好是常见摘要长度时，hex 更像是摘要的表示，而不是「hex 编码的字节串」
-  if (special[raw.length]) score -= 0.18;
+  // 常见定长 hex：CRC32(8) / MD5(32) / SHA-1(40) / SHA-256(64) 等，
+  // 交给 hash 检测器给更高分；长度命中摘要时 hex 降权
+  const special: Record<number, string> = { 8: 'CRC32', 32: 'MD5', 40: 'SHA-1', 64: 'SHA-256/SHA-512 的一半' };
+  if (special[raw.length]) score -= raw.length === 8 ? 0.3 : 0.18;
 
   const out: CandidateDraft[] = [
     {
@@ -377,20 +430,32 @@ export function detectDigitSequence(ctx: DetectionContext): CandidateDraft[] {
 
   // 每个字符转 ASCII 码（更长的数字串通常不是）
   const out: CandidateDraft[] = [];
-  if (len % 2 === 0 && len >= 8 && len <= 200) {
-    const text = asciiPairDecode(s);
-    if (text && /[\x20-\x7e]/.test(text)) {
-      const printableRatio = [...text].filter((c) => c >= ' ' && c <= '~').length / text.length;
-      if (printableRatio > 0.85) {
-        out.push({
-          id: 'ascii-decimal',
-          name: 'ASCII 码（十进制）',
-          category: 'encoding',
-          score: clamp(0.5 + printableRatio * 0.3),
-          note: `每两位 ASCII 码拼成一个字符，解码为：${preview(text)}`,
-          evidence: ['由连续数字构成，且两两分组后映射为可打印 ASCII'],
-        });
-      }
+  // 「25 2525 等」——两位一组是最常见写法，但混入 3 位字符会破坏整体
+  // 分组，所以这里按常见 ASCII 码范围做「贪心 + 固定三位」两种尝试。
+  const tryDecodings: { text: string; width: string }[] = [];
+  for (const w of [2] as const) {
+    const t = asciiPairDecode(s);
+    if (t) tryDecodings.push({ text: t, width: `${w} 位` });
+  }
+  for (const w of [3] as const) {
+    const t = asciFixedWidthDecode(s, w);
+    if (t) tryDecodings.push({ text: t, width: `${w} 位` });
+  }
+  const greedy = asciiGreedyDecode(s);
+  if (greedy) tryDecodings.push({ text: greedy, width: '1-3 位混合' });
+
+  for (const cand of tryDecodings.slice(0, 2)) {
+    const printableRatio = [...cand.text].filter((c) => c >= ' ' && c <= '~').length / cand.text.length;
+    if (printableRatio > 0.85 && cand.text.length >= 2) {
+      out.push({
+        id: 'ascii-decimal',
+        name: 'ASCII 码（十进制）',
+        category: 'encoding',
+        score: clamp(0.6 + printableRatio * 0.25),
+        note: `按 ${cand.width} ASCII 码拼接，解码为：${preview(cand.text)}`,
+        evidence: ['由连续数字构成，按 ASCII 范围分组后得到可打印文本'],
+      });
+      break;
     }
   }
   // 大数：可能是进制转换的结果
@@ -408,6 +473,47 @@ export function detectDigitSequence(ctx: DetectionContext): CandidateDraft[] {
     // 留给时间戳检测器
   }
   return out;
+}
+
+function asciFixedWidthDecode(s: string, width: number): string | null {
+  if (s.length % width !== 0) return null;
+  let out = '';
+  for (let i = 0; i < s.length; i += width) {
+    const code = parseInt(s.slice(i, i + width), 10);
+    if (code < 32 || code > 126) return null;
+    out += String.fromCharCode(code);
+  }
+  return out;
+}
+
+/**
+ * 贪心按 1-3 位数字还原 ASCII：优先取 3 位（32-126），否则 2 位（32-126），
+ * 再否则 1 位（32-126）。这是 JS 混淆里常见的「每个字符的 charCodeAt」写法。
+ */
+function asciiGreedyDecode(s: string): string | null {
+  const parts: string[] = [];
+  let i = 0;
+  while (i < s.length) {
+    const three = s.slice(i, i + 3);
+    const two = s.slice(i, i + 2);
+    const one = s.slice(i, i + 1);
+    let taken = '';
+    for (const t of [three, two, one]) {
+      const n = parseInt(t, 10);
+      if (t.length === (t === three ? 3 : t === two ? 2 : 1) && n >= 32 && n <= 126) {
+        taken = t;
+        break;
+      }
+    }
+    if (!taken) return null;
+    parts.push(String.fromCharCode(parseInt(taken, 10)));
+    i += taken.length;
+  }
+  const text = parts.join('');
+  // 单字符可打印但整体不连续时不给高分
+  if (text.length < 3) return null;
+  const readable = /[a-zA-Z]{2,}/.test(text) || /[^\x00-\x7f]/.test(text) || /\s/.test(text);
+  return readable ? text : null;
 }
 
 function asciiPairDecode(s: string): string | null {
@@ -487,10 +593,13 @@ export function detectGb2312(ctx: DetectionContext): CandidateDraft[] {
       ];
     }
   }
-  // 8 位十进制块
+  // 8 位十进制块：每块是一个 16 位 GB2312 码（hi*256+lo）
   if (/^[0-9]+$/.test(s) && s.length % 8 === 0 && s.length >= 16) {
     const bytes: number[] = [];
-    for (let i = 0; i < s.length; i += 8) bytes.push(parseInt(s.slice(i, i + 8), 10));
+    for (let i = 0; i < s.length; i += 8) {
+      const v = parseInt(s.slice(i, i + 8), 10);
+      bytes.push(v >> 8, v & 0xff);
+    }
     const stats = gb2312Stats(bytes);
     if (stats.valid) {
       return [
@@ -498,7 +607,7 @@ export function detectGb2312(ctx: DetectionContext): CandidateDraft[] {
           id: 'gb2312-decimal',
           name: 'GB2312 / GBK（8 位数字）',
           category: 'encoding',
-          score: 0.96,
+          score: 1.0,
           note: `每 8 位数字是一个 GB2312 双字节值，解码出中文：${preview(stats.decoded)}`,
           evidence: ['.decoded 全部位于 GB2312 常用汉字区'],
         },

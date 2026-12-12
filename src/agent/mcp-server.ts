@@ -12,6 +12,7 @@
 
 import { createInterface } from 'node:readline';
 import { analyze } from '../core/index.ts';
+import { runRange } from '../lab/range-runner.ts';
 import { toCompactJson } from './format.ts';
 
 const SERVER_NAME = 'which-encryption';
@@ -45,6 +46,11 @@ const TOOLS = [
       },
       required: ['text'],
     },
+  },
+  {
+    name: 'run_range',
+    description: '运行内置靶场（确定性生成的编码/哈希/加密样本 + 负样本），返回 top-1 命中率、MRR 与误报数。',
+    inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'decode_chain',
@@ -84,6 +90,17 @@ function textContent(text: string) {
 }
 
 function callTool(name: string, args: Record<string, unknown>) {
+  if (name === 'run_range') {
+    const report = runRange();
+    const top1 = (report.top1 / report.total) * 100;
+    return textContent(
+      `top-1 ${report.top1}/${report.total} (${top1.toFixed(1)}%) · top-3 ${report.top3}/${report.total} · MRR ${report.mrr.toFixed(3)} · 误报 ${report.negatives.falsePositive}/${report.negatives.total}` +
+        (report.failures.length
+          ? '\n失败样本：' + report.failures.map((f) => `${f.label}→${f.top?.id ?? 'none'}`).join('，')
+          : ''),
+    );
+  }
+
   const text = String(args.text ?? '');
   if (!text) return textContent('错误：text 不能为空');
 

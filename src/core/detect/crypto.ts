@@ -82,8 +82,9 @@ export function detectJwt(ctx: DetectionContext): CandidateDraft[] {
     ];
   }
 
-  // 3 段但 header 解不出 JSON：可能是 JWT 变体 / OAuth 令牌
-  if (parts.length === 3) {
+  // 3 段但 header 解不出 JSON：可能是 JWT 变体 / OAuth 令牌。
+  // 版本号（v2.1.0-beta3）之类也会出现 3 段，段长必须足够才算令牌。
+  if (parts.length === 3 && segs.every((p) => p.length >= 8)) {
     return [
       {
         id: 'jwt-like',

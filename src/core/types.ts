@@ -7,7 +7,7 @@
 
 export type Category = 'encoding' | 'hash' | 'crypto' | 'data';
 
-export type HashAlgo = 'md5' | 'md4' | 'sha1' | 'sha256' | 'sha384' | 'sha512' | 'crc32';
+export type HashAlgo = 'md5' | 'md4' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'crc32';
 
 export interface CharClassStats {
   lower: number;

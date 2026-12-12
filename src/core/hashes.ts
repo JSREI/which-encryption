@@ -12,7 +12,7 @@ import type { HashAlgo } from './types.ts';
 import { bytesToHex, utf8Encode } from './bytes.ts';
 
 export type { HashAlgo } from './types.ts';
-export const HASH_ALGOS: HashAlgo[] = ['md5', 'md4', 'sha1', 'sha256', 'sha384', 'sha512', 'crc32'];
+export const HASH_ALGOS: HashAlgo[] = ['md5', 'md4', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'crc32'];
 
 function rotl32(x: number, n: number): number {
   return ((x << n) | (x >>> (32 - n))) >>> 0;
@@ -434,6 +434,47 @@ function sha384(bytes: Uint8Array): Uint8Array {
   return sha512Core(bytes, SHA384_H, 48);
 }
 
+/** SHA-224：与 SHA-256 同构，取特殊 IV 并截断到 28 字节 */
+const SHA224_H = [
+  0xc1059ed8, 0x367cd507, 0x3070dd17, 0xf70e5939,
+  0xffc00b31, 0x68581511, 0x64f98fa7, 0xbefa4fa4,
+];
+
+function sha224(bytes: Uint8Array): Uint8Array {
+  const padded = padBigEndian(bytes, 64, 8);
+  const H = SHA224_H.slice();
+  const view = new DataView(padded.buffer, padded.byteOffset);
+  for (let off = 0; off < padded.length; off += 64) {
+    const W = new Uint32Array(64);
+    for (let i = 0; i < 16; i++) W[i] = view.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr32(W[i - 15], 7) ^ rotr32(W[i - 15], 18) ^ (W[i - 15] >>> 3);
+      const s1 = rotr32(W[i - 2], 17) ^ rotr32(W[i - 2], 19) ^ (W[i - 2] >>> 10);
+      W[i] = addInts32([W[i - 16], s0, W[i - 7], s1]);
+    }
+    let a = H[0], b = H[1], c = H[2], d = H[3];
+    let e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = addInts32([h, S1, ch, SHA256_K[i], W[i]]);
+      const S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = addInts32([S0, maj]);
+      h = g; g = f; f = e; e = addInts32([d, t1]);
+      d = c; c = b; b = a; a = addInts32([t1, t2]);
+    }
+    H[0] = addInts32([H[0], a]); H[1] = addInts32([H[1], b]);
+    H[2] = addInts32([H[2], c]); H[3] = addInts32([H[3], d]);
+    H[4] = addInts32([H[4], e]); H[5] = addInts32([H[5], f]);
+    H[6] = addInts32([H[6], g]); H[7] = addInts32([H[7], h]);
+  }
+  const out = new Uint8Array(32);
+  const ov = new DataView(out.buffer);
+  for (let i = 0; i < 8; i++) ov.setUint32(i * 4, H[i], false);
+  return out.slice(0, 28);
+}
+
 // ---------------------------------------------------------------------------
 // CRC32
 // ---------------------------------------------------------------------------
@@ -471,6 +512,8 @@ export function digest(algo: HashAlgo, bytes: Uint8Array): Uint8Array {
       return sha1(bytes);
     case 'sha256':
       return sha256(bytes);
+    case 'sha224':
+      return sha224(bytes);
     case 'sha384':
       return sha384(bytes);
     case 'sha512':
@@ -500,6 +543,7 @@ const HASH_BYTES: Record<HashAlgo, number> = {
   md5: 16,
   sha1: 20,
   sha256: 32,
+  sha224: 28,
   sha384: 48,
   sha512: 64,
   crc32: 4,

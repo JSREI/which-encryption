@@ -351,7 +351,7 @@ function gb2312FromDecimal(s: string): string | null {
   for (let i = 0; i < s.length; i += 8) {
     const n = parseInt(s.slice(i, i + 8), 10);
     if (!Number.isFinite(n)) return null;
-    bytes.push(n);
+    bytes.push(n >> 8, n & 0xff);
   }
   const stats = gb2312Stats(bytes);
   return stats.valid ? stats.decoded : null;
