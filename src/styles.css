@@ -33,8 +33,33 @@
   --mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
 }
 
+/* 手动选择浅色（优先级高于系统设置） */
+:root[data-theme='light'] {
+    color-scheme: light;
+    --page: #f6f7fa;
+    --surface: #ffffff;
+    --surface-2: #f2f4f8;
+    --surface-3: #e9ecf2;
+    --hairline: rgba(11, 11, 11, 0.1);
+    --hairline-strong: rgba(11, 11, 11, 0.18);
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --text-tertiary: #8a8a8a;
+
+    --cat-encoding: #257de0;
+    --cat-hash: #f47230;
+    --cat-crypto: #00b894;
+    --cat-data: #f2a600;
+    --cat-plain: #777777;
+    --accent: #257de0;
+    --accent-soft: rgba(37, 125, 224, 0.09);
+    --good: #0aac23;
+    --warning: #fbb315;
+}
+
+/* 跟随系统：未手动指定时使用浅色 */
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme='dark']) {
     color-scheme: light;
     --page: #f6f7fa;
     --surface: #ffffff;
@@ -126,6 +151,35 @@ body {
   color: var(--text-secondary);
   font-size: 14.5px;
   line-height: 1.6;
+}
+
+/* ---------------- 主题切换 ---------------- */
+
+.theme-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-family: var(--font);
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.theme-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--hairline-strong);
+  background: var(--surface-2);
+}
+
+.theme-icon {
+  font-size: 13px;
+  line-height: 1;
 }
 
 /* ---------------- 卡片 ---------------- */

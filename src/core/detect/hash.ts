@@ -89,7 +89,7 @@ export function detectHexHash(ctx: DetectionContext, plaintext?: string): Candid
         category: 'hash',
         score: (sameLen ? score * 0.52 : score) * md4Hedge,
         note: sameLen
-          ? `${len} 位 hex 不符合 MD4/MD5 的长度，常见的默认猜测是 MD5`
+          ? `${len} 位 hex 同时符合 MD4 与 MD5 的输出长度，默认猜测是 MD5（无法仅凭长度区分）`
           : hit.note,
         evidence,
         algorithm: a,

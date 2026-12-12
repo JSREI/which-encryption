@@ -95,12 +95,6 @@ export interface DecodeAttempt {
   error?: string;
 }
 
-export interface ExtractionResult {
-  /** 从原文中剥离出来的候选片段（可能多个） */
-  found: string[];
-  /** 被剥离的片段名称，例如 "JWT" */
-  parts?: string[];
-}
 
 export interface AnalysisOptions {
   /** 最多返回的候选数量，默认 8 */
@@ -109,8 +103,6 @@ export interface AnalysisOptions {
   tryDecode?: boolean;
   /** 解码链往下钻的最大深度，默认 3 */
   maxDepth?: number;
-  /** 候选片段长于该值才展示，默认 6 */
-  minSegmentLength?: number;
   /** 可选明文：提供后可以精确校验是哪种哈希 */
   plaintext?: string;
 }
@@ -122,9 +114,6 @@ export interface AnalysisMeta {
   entropy: number;
   charsetName: string;
   hadFormatting: boolean;
-  segmented: boolean;
-  /** 提供明文时，是否精确校验到了哈希算法 */
-  hashVerified?: boolean;
 }
 
 export interface AnalysisResult {
@@ -135,7 +124,5 @@ export interface AnalysisResult {
   attempts: DecodeAttempt[];
   /** 最可信的链式解码过程 */
   decodeChain: ChainStep[];
-  /** 原文剥离出的片段 */
-  extraction: ExtractionResult | null;
   meta: AnalysisMeta;
 }

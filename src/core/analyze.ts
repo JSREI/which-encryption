@@ -29,7 +29,6 @@ import type {
   AnalysisResult,
   CandidateDraft,
   Candidate,
-  ChainStep,
   DecodeAttempt,
   DetectionContext,
 } from './types.ts';
@@ -41,7 +40,6 @@ const DEFAULTS = {
   maxCandidates: 8,
   tryDecode: true,
   maxDepth: 3,
-  minSegmentLength: 6,
 };
 
 /** 主入口：分析任意字符串 */
@@ -66,7 +64,6 @@ export function analyze(input: string, options: AnalysisOptions = {}): AnalysisR
     entropy: Math.round(entropy(ctx.s) * 1000) / 1000,
     charsetName: classifyCharset(ctx),
     hadFormatting: ctx.hasInnerWhitespace,
-    segmented: false,
   };
 
   return {
@@ -75,7 +72,6 @@ export function analyze(input: string, options: AnalysisOptions = {}): AnalysisR
     candidates,
     attempts,
     decodeChain,
-    extraction: null,
     meta,
   };
 }
@@ -155,9 +151,4 @@ function buildAttempts(ctx: DetectionContext): DecodeAttempt[] {
     utf8Valid: o.utf8Valid,
     error: o.error,
   }));
-}
-
-/** 逐层深入：对输入逐层解码 */
-export function analyzeDeep(input: string, maxDepth = 3): ChainStep[] {
-  return buildDecodeChain(input, maxDepth);
 }

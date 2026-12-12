@@ -6,6 +6,46 @@ import './styles.css';
 /* 简单的状态工具                                                             */
 /* ------------------------------------------------------------------------- */
 
+type Theme = 'system' | 'light' | 'dark';
+
+function useTheme(): [Theme, () => void] {
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      const saved = localStorage.getItem('we-theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {
+      /* 忽略 */
+    }
+    return 'system';
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', theme);
+    try {
+      if (theme === 'system') localStorage.removeItem('we-theme');
+      else localStorage.setItem('we-theme', theme);
+    } catch {
+      /* 忽略 */
+    }
+  }, [theme]);
+
+  const cycle = () => setTheme((t) => (t === 'system' ? 'dark' : t === 'dark' ? 'light' : 'system'));
+  return [theme, cycle];
+}
+
+function ThemeButton({ theme, onToggle }: { theme: Theme; onToggle: () => void }) {
+  const label = theme === 'system' ? '跟随系统' : theme === 'dark' ? '深色' : '浅色';
+  const icon = theme === 'system' ? '◐' : theme === 'dark' ? '☾' : '☀';
+  return (
+    <button className="theme-btn" onClick={onToggle} title={`当前：${label}，点击切换`} aria-label="切换主题">
+      <span className="theme-icon">{icon}</span>
+      {label}
+    </button>
+  );
+}
+
 function useDebounced<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -233,13 +273,15 @@ function App() {
   const [showPlaintext, setShowPlaintext] = useState(false);
   const [analyzeEnabled, setAnalyzeEnabled] = useState(true);
   const debounced = useDebounced(input, 250);
-  const { analyze } = useEngine();
+
 
   const result = useMemo(() => {
     if (!analyzeEnabled || !debounced.trim()) return null;
     if (debounced.length > MAX_INPUT) return null;
-    return analyze(debounced, { plaintext: plaintext || undefined, maxCandidates: 8 });
-  }, [debounced, plaintext, analyzeEnabled, analyze]);
+    return coreAnalyze(debounced, { plaintext: plaintext || undefined, maxCandidates: 8 });
+  }, [debounced, plaintext, analyzeEnabled]);
+
+  const [theme, cycleTheme] = useTheme();
 
   return (
     <div className="app">
@@ -247,6 +289,7 @@ function App() {
         <div className="hero-title">
           <span className="logo-mark">{'{ }'}</span>
           which-encryption
+          <ThemeButton theme={theme} onToggle={cycleTheme} />
         </div>
         <div className="hero-sub">粘贴一段字符串，判断它是什么编码 / 哈希 / 加密，以及有多大把握。</div>
       </header>
@@ -356,9 +399,7 @@ function Scan({ chain }: { chain: { name: string; value: string }[] }) {
 import { analyze as coreAnalyze } from './core/index.ts';
 import type { Candidate, AnalysisResult } from './core/index.ts';
 
-function useEngine() {
-  return { analyze: coreAnalyze };
-}
+
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
