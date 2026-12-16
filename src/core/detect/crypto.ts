@@ -8,11 +8,31 @@
 import type { CandidateDraft, DetectionContext } from '../types.ts';
 import { decodeBase58, decodeBase64 } from '../bytes.ts';
 import { doubleSha256 } from '../hashes.ts';
-import { clamp } from '../util.ts';
+import { clamp, entropy } from '../util.ts';
 
 /** JWT / JOSE（`xxx.yyy.zzz`） */
 export function detectJwt(ctx: DetectionContext): CandidateDraft[] {
   const s = ctx.s;
+  // JWE（RFC 7516）紧凑格式是 5 段：Protected.Header.Encrypted.Key.IV.Ciphertext.Tag
+  const jweParts = s.split('.');
+  if (
+    jweParts.length === 5 &&
+    jweParts.every((p) => p === '' || /^[A-Za-z0-9_\-+/=]+$/.test(p)) &&
+    // 第一段通常是 JSON Header（eyJ...），或至少是个像样的 base64url 串
+    (jweParts[0].startsWith('eyJ') || jweParts[0].length >= 8) &&
+    jweParts.some((p) => p.length >= 16)
+  ) {
+    return [
+      {
+        id: 'jwe',
+        name: 'JWE（JOSE 加密令牌）',
+        category: 'crypto',
+        score: 0.9,
+        note: '五段 base64url 结构 = JWE 紧凑序列化，载荷是加密的，需密钥才能解',
+        evidence: ['5 个 base64url 段以 `.` 分隔'],
+      },
+    ];
+  }
   const parts = s.split('.');
   if (parts.length !== 2 && parts.length !== 3) return [];
   const segs = parts.filter(Boolean);
@@ -68,8 +88,13 @@ export function detectJwt(ctx: DetectionContext): CandidateDraft[] {
     return out;
   }
 
-  // 2 段：JWE（5 段）之外，可能是 JWS compact（2 段少见）或 Encrypted JWT
+  // 2 段：JWE（5 段）之外，可能是 JWS compact（2 段少见）或 Encrypted JWT。
+  // `.nav-btn-card` / `.card__header--hover` 这类 CSS 类名也恰好是
+  // 「点 + 两段」，所以要求两段都是高熵随机串、且不含连字符/下划线
+  // 组成的单词结构。
   if (parts.length === 2 && segs.every((p) => p.length >= 8)) {
+    if (/^[._]?[A-Za-z0-9_-]+$/.test(s) && /[-_]/.test(s) && !/[0-9]/.test(s)) return [];
+    if (Math.min(...segs.map((p) => entropy(p))) < 3.0) return [];
     return [
       {
         id: 'jws-compact',
@@ -84,7 +109,14 @@ export function detectJwt(ctx: DetectionContext): CandidateDraft[] {
 
   // 3 段但 header 解不出 JSON：可能是 JWT 变体 / OAuth 令牌。
   // 版本号（v2.1.0-beta3）之类也会出现 3 段，段长必须足够才算令牌。
+  // 更关键的是：像 `.card__header--hover` 这种 CSS 类名、`a.b.c` 路径
+  // 也会被切成 3 段，每段都落在 base64url 字母表里。真实 JWT / JWS 的
+  // 各段是**高熵随机串**；CSS 类名 / 文件路径每段都是普通单词，
+  // 所以额外要求第一段熵足够高（>= 3.0）且整体不是标识符形态。
   if (parts.length === 3 && segs.every((p) => p.length >= 8)) {
+    const entropies = segs.map((p) => entropy(p));
+    const identifierLike = /^[._]?[A-Za-z0-9_-]+$/.test(s) && !/[0-9]/.test(s) && /[_-]{2,}/.test(s);
+    if (identifierLike || Math.min(...entropies) < 3.0) return [];
     return [
       {
         id: 'jwt-like',
@@ -102,6 +134,9 @@ export function detectJwt(ctx: DetectionContext): CandidateDraft[] {
 /** AES 密文形态（Base64 + 块长度 / IV 拼接） */
 export function detectAes(_ctx: DetectionContext, bytes: Uint8Array | null): CandidateDraft[] {
   const out: CandidateDraft[] = [];
+  // 「密文形态」需要密码学层面的证据才有意义：标准 Base64 的 `+` / `/` / `=`。
+  // 纯字母数字的随机 token 解码后长度也常是 16 的倍数，但没有任何理由认为它是密文。
+  if (_ctx.s.length && !/[+/=]/.test(_ctx.s)) return out;
   if (bytes && bytes.length >= 16) {
     const n = bytes.length;
     const sizes = [
@@ -129,7 +164,7 @@ export function detectAes(_ctx: DetectionContext, bytes: Uint8Array | null): Can
       }
     }
     // 非 16 倍数但有 12 字节 IV 的 GCM：GCM 密文本身可以是任意长度
-    if (n >= 28 && (n - 12) % 16 === 0) {
+    if (n >= 64 && (n - 12) % 16 === 0) {
       out.push({
         id: 'aes-gcm',
         name: 'AES-GCM 密文（Base64）',
@@ -147,15 +182,17 @@ export function detectAes(_ctx: DetectionContext, bytes: Uint8Array | null): Can
 /** RSA 密文 / PEM 公钥 */
 export function detectRsa(ctx: DetectionContext): CandidateDraft[] {
   const s = ctx.s;
-  if (/-----BEGIN (RSA )?(PUBLIC|PRIVATE) KEY-----/.test(s)) {
+  // 公钥 / 证书；私钥与 OpenSSH 私钥由 credentials.ts 给更精确的结论，
+  // 这里不再重复出候选，避免同一个串出现两个并列冠军。
+  if (/-----BEGIN (RSA |EC |DSA )?PUBLIC KEY-----/.test(s)) {
     return [
       {
         id: 'pem-key',
-        name: 'PEM 密钥',
+        name: 'PEM 公钥',
         category: 'crypto',
         score: 0.98,
-        note: 'PEM 编码的 RSA/EC 公钥或私钥',
-        evidence: ['包含 -----BEGIN ... KEY----- 头'],
+        note: 'PEM 编码的 RSA/EC 公钥',
+        evidence: ['包含 -----BEGIN ... PUBLIC KEY----- 头'],
       },
     ];
   }
@@ -227,6 +264,7 @@ export function detectBase58Check(ctx: DetectionContext): CandidateDraft[] {
   if (!ok) return [];
   const version = payload[0];
   let kind = 'Base58Check';
+  // 地址版本字节优先于「校验和通过」的泛化描述：用户更在意这是哪条链的地址
   if (version === 0x00) kind = '比特币地址（P2PKH）';
   else if (version === 0x05) kind = '比特币地址（P2SH）';
   else if (version === 0x80) kind = '比特币 WIF 私钥';
@@ -237,7 +275,7 @@ export function detectBase58Check(ctx: DetectionContext): CandidateDraft[] {
       category: 'data',
       score: 0.97,
       note: `校验和通过（双 SHA-256），${kind}`,
-      evidence: ['后 4 字节 = payload 的 SHA-256 双哈希前 4 字节'],
+      evidence: ['后 4 字节 = payload 的 SHA-256 双哈希前 4 字节', `版本字节 0x${version.toString(16).padStart(2, '0')}`],
     },
   ];
 }

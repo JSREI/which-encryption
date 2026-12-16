@@ -10,6 +10,7 @@ const CATEGORY_LABEL: Record<string, string> = {
   encoding: '编码',
   hash: '哈希',
   crypto: '加密',
+  credential: '凭证',
   data: '数据',
 };
 

@@ -10,6 +10,19 @@
 
 import { createHash } from 'node:crypto';
 import { gb2312Encode } from '../core/gb2312.ts';
+import {
+  FAKE_AWS_LONG,
+  FAKE_AWS_TEMP,
+  FAKE_DISCORD,
+  FAKE_GITHUB_FINE,
+  FAKE_GITHUB_PAT,
+  FAKE_GITLAB_PAT,
+  FAKE_MAILCHIMP,
+  FAKE_NPM,
+  FAKE_SENDGRID,
+  FAKE_SLACK_BOT,
+  FAKE_STRIPE,
+} from '../shared/fake-secrets.ts';
 
 /** 一条靶场样本：原始明文 + 实际使用的变换 + 生成的字符串 */
 export interface RangeSample {
@@ -18,9 +31,8 @@ export interface RangeSample {
   /** 展示名，如 "Base64（标准）" */
   label: string;
   /** 预期 top 候选的 id（引擎的稳定 id） */
-  expectId: string;
-  /** 该样本属于哪类，便于分项统计 */
-  category: 'encoding' | 'hash' | 'crypto' | 'data';
+  expectId: string;  /** 该样本属于哪类，便于分项统计 */
+  category: 'encoding' | 'hash' | 'crypto' | 'data' | 'credential';
   /** 编码 / 加密后的字符串 */
   text: string;
   /** 生成时的明文（哈希类可用于校验） */
@@ -29,6 +41,10 @@ export interface RangeSample {
   altIds?: string[];
   /** 备注，例如「MSVC 风格 base64」 */
   note?: string;
+  /** 样本来源：自造 / 第三方公开语料 */
+  origin?: 'self' | 'external';
+  /** 第三方来源说明 */
+  source?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -338,6 +354,18 @@ function smpPem(): RangeSample {
 }
 
 /* ------------------------------------------------------------------ */
+/* 密码哈希 / 凭证类                                                    */
+/* ------------------------------------------------------------------ */
+
+function passwordSample(transform: string, label: string, expectId: string, text: string): RangeSample {
+  return { transform, label, expectId, category: 'hash', text };
+}
+
+function credentialSample(transform: string, label: string, expectId: string, text: string): RangeSample {
+  return { transform, label, expectId, category: 'credential', text };
+}
+
+/* ------------------------------------------------------------------ */
 /* 数据类                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -408,6 +436,40 @@ export function buildRange(): RangeDefinition {
     hashSample('sha256', 'hello', 'hash-sha256'),
     hashSample('sha384', 'hello', 'hash-sha384'),
     hashSample('sha512', 'hello', 'hash-sha512'),
+
+    // —— 密码哈希（带算法标识的确定性结构）——
+    passwordSample('bcrypt', 'bcrypt（$2b$12）', 'hash-bcrypt', '$2b$12$RaRaYN3SfQVsEABir2nXnO3V8RGh694/EETgcDvrcJLr0SKSNPIB2'),
+    passwordSample('phpass', 'PHPass（WordPress）', 'hash-phpass', '$P$BxDfXBimLDMz9FEj3nQ8MP0hYq0jcT/'),
+    passwordSample('sha512crypt', 'SHA-512 Crypt（shadow）', 'hash-sha512crypt', '$6$testsalt$aPPXTQUjeka46.uK0poFtCY.yjIrbpKNOtMj0MdpLLQXadkJHWzQhTnQS5QHF3uG1zwj72l7OE/TR6Xt67mKg.'),
+    passwordSample('sha256crypt', 'SHA-256 Crypt', 'hash-sha256crypt', '$5$testsalt$ewt8HjpVwD3NSOQSWWIm8zyRLpakbbGwspcV0NaZHL0'),
+    passwordSample('md5crypt', 'MD5 Crypt（$1$）', 'hash-md5crypt', '$1$testsalt$EmD7/10XywgN2mmfnFs8J.'),
+    passwordSample('apr1', 'Apache APR1-MD5', 'hash-apr1-md5', '$apr1$testsalt$v7AeSuT/4LKdfj/s9r5xU0'),
+    passwordSample('django-pbkdf2', 'Django PBKDF2-SHA256', 'hash-django-pbkdf2', 'pbkdf2_sha256$260000$c2FsdA$aGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaGFzaA='),
+    passwordSample('argon2id', 'Argon2id', 'hash-argon2', '$argon2id$v=19$m=65536,t=3,p=1$FBMjI4RJBhIykCgol1KEJA$2ky5GAdhT1kH4kIgPN/oERE3Taiy43vNN70a3HpiKQU'),
+    passwordSample('drupal7', 'Drupal 7（$S$）', 'hash-drupal7', '$S$E5Me0OndOd7wyXFhlzPhrxg0fZXhAVLN0sB4g5DiBcgLQ5tUzJcJ'),
+    passwordSample('mysql5', 'MySQL 5.x（*hex）', 'hash-mysql5', '*94BDCEBE19083CE2A1F959FD02F964C7AF4CFC29'),
+    passwordSample('salted-md5', '加盐 MD5（hash:salt）', 'hash-salted', '5f4dcc3b5aa765d61d8327deb882cf99:1234567890abcdef'),
+
+    // —— 凭证 / Token / 密钥 ——
+    credentialSample('github-pat', 'GitHub PAT（ghp_）', 'github-token', FAKE_GITHUB_PAT),
+    credentialSample('gitlab-pat', 'GitLab PAT（glpat-）', 'gitlab-token', FAKE_GITLAB_PAT),
+    credentialSample('github-fine', 'GitHub 细粒度 Token', 'github-fine-grained-token', FAKE_GITHUB_FINE),
+    credentialSample('slack-bot', 'Slack Bot Token', 'slack-token', FAKE_SLACK_BOT),
+    credentialSample('aws-access', 'AWS Access Key ID', 'aws-access-key', FAKE_AWS_LONG),
+    credentialSample('aws-temp', 'AWS 临时密钥（ASIA）', 'aws-access-key', FAKE_AWS_TEMP),
+    credentialSample('stripe-secret', 'Stripe Secret Key', 'stripe-key', FAKE_STRIPE),
+    credentialSample('sendgrid', 'SendGrid API Key', 'sendgrid-key', FAKE_SENDGRID),
+    credentialSample('npm-token', 'npm Token', 'npm-token', FAKE_NPM),
+    credentialSample('discord-bot', 'Discord Bot Token', 'discord-bot-token', FAKE_DISCORD),
+    credentialSample('mailchimp', 'Mailchimp Key', 'mailchimp-key', FAKE_MAILCHIMP),
+    credentialSample('totp', 'TOTP URI', 'totp-uri', 'otpauth://totp/Example:alice@google.com?secret=JBSWY3DPEHPK3PXP&issuer=Example'),
+    credentialSample('ssh-ed25519', 'SSH 公钥（ed25519）', 'ssh-public-key', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0wmN/Cr3JXqmLW7u+g9pTh+wyqDHpSQEIQczXkVx9q r00t@my-random_host'),
+    credentialSample('pem-public', 'PEM 公钥', 'pem-key', '-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END PUBLIC KEY-----'),
+    credentialSample('pem-private', 'PEM 私钥', 'private-key-pem', '-----BEGIN RSA PRIVATE KEY-----\nMIIEoQIBAAKCAQBYNGcp1Jm7GOGffs9wvpIsi9RKPE/a4usQyEdf8G2C0pLcOoypfG1MiOQCDDRN4HtMDoe9KTVjVnnREfmQq2k1Nk\n-----END RSA PRIVATE KEY-----'),
+    credentialSample('ethereum', 'Ethereum 地址', 'ethereum-address', '0x52908400098527886E0F7030069857D2E4169EE7'),
+    credentialSample('bitcoin-bech32', 'Bitcoin Bech32 地址', 'bitcoin-address', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'),
+    credentialSample('solana', 'Solana 地址', 'solana-address', '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T'),
+
     smpJwt(),
     smpJwt('RS256'),
     smpAesCbc(),
@@ -431,7 +493,7 @@ export function buildRange(): RangeDefinition {
     {...hashSample('md5', '123456', 'hash-md5'), transform: 'hash-md5-common', label: 'MD5（常见弱口令）'},
     { transform: 'hash-md5-upper', label: 'MD5（大写）', expectId: 'hash-md5', category: 'hash', text: createHash('md5').update('ABC').digest('hex').toUpperCase(), plaintext: 'ABC', altIds: ['hash-md4'] },
     {...hashSample('sha224', 'hello', 'hash-sha224'), transform: 'hash-sha224', label: 'SHA-224 摘要'},
-    { transform: 'hash-crc32', label: 'CRC32', expectId: 'hash-crc32', category: 'hash', text: '3610a686' },
+    { transform: 'hash-crc32', label: 'CRC32', expectId: 'hash-crc32', category: 'hash', text: '3610a686', plaintext: 'hello' },
     { transform: 'hash-b64-md5', label: 'Base64 包装的 MD5', expectId: 'base64-digest', category: 'hash', text: b64(createHash('md5').update('hello').digest()), plaintext: 'hello' },
   ];
 
@@ -454,6 +516,19 @@ export function buildRange(): RangeDefinition {
     { label: 'CSS 规则片段', text: 'color: #fff; background: #1e3a8a;', expectedCategory: 'data' },
     { label: '短 symbol', text: '=>', expectedCategory: 'data' },
     { label: '两个字母', text: 'AB', expectedCategory: 'data' },
+    // —— 新检测器上线后仍需保持「不误报」的负样本 ——
+    { label: 'AWS 区域名（形似全局 ID）', text: 'us-east-1', expectedCategory: 'data' },
+    { label: 'Jira 工单号', text: 'PROJ-1234', expectedCategory: 'data' },
+    { label: 'Base64 字母表里的普通单词', text: 'Authentication', expectedCategory: 'data' },
+    { label: 'MIME 类型', text: 'application/json;charset=utf-8', expectedCategory: 'data' },
+    { label: '带点号的版本标签', text: 'release-2.0.1', expectedCategory: 'data' },
+    { label: '16 位数字订单号', text: '20261213142201', expectedCategory: 'data' },
+    { label: '普通邮箱（不是凭证）', text: 'alice@example.com', expectedCategory: 'data' },
+    { label: '带下划线的常量名', text: 'MAX_RETRY_COUNT', expectedCategory: 'data' },
+    { label: '普通 SQL 片段', text: 'SELECT * FROM users WHERE id = 1', expectedCategory: 'data' },
+    { label: 'HTML 标签文本', text: '<span class="label">用户名</span>', expectedCategory: 'data' },
+    { label: '普通 URL 查询串', text: 'q=hello&page=2', expectedCategory: 'data' },
+    { label: 'git 短哈希（7 位）', text: 'a1b2c3d', expectedCategory: 'data' },
   ];
 
   return {
@@ -486,5 +561,50 @@ export function independentVectors(): IndependentVector[] {
     { label: 'SHA-512(letmein)', text: 'adfb6dd1ab1238afc37acd8ca24c1279f8d46f61907dd842faab35b0cc41c6e8ad84cbdbef4964b8334c22c4985c2387d53bc47e6c3d0940ac962f521a127d9f', expectId: 'hash-sha512' },
     { label: 'Base64(逆向分析)', text: '6YCG5ZCR5YiG5p6Q', expectId: 'base64', plaintext: '逆向分析' },
     { label: 'Base64URL(hello-world-123)', text: 'aGVsbG8td29ybGQtMTIz', expectId: 'base64' },
+  ];
+}
+
+/**
+ * 对抗 / 压力样本集（adversarial）。
+ *
+ * 与 positive 样本不同，这里的形态**不要求**全部命中——它记录的是
+ * 「真实世界会遇到、但当前引擎未必覆盖」的形态，用来观察覆盖率趋势：
+ * 每次补一个检测器，这个集合的命中数应该上升，而不是靠改样本让它变绿。
+ * 只统计，不参与 top1 门槛。
+ */
+export interface StressSample {
+  label: string;
+  text: string;
+  /** 若当前引擎已支持，则给出预期 id；否则留空，表示「当前不支持，仅记录」 */
+  expectId?: string;
+  altIds?: string[];
+  category: RangeSample['category'];
+  /** 该形态常见于哪里 */
+  usage: string;
+}
+
+export function stressVectors(): StressSample[] {
+  return [
+    { label: 'JWE 紧凑格式（5 段）', text: 'eyJhbGciOiJSU0EtT0FFUCJ9.Zm9v.Zm9v.Zm9v.Zm9v', expectId: 'jwe', category: 'crypto', usage: 'OIDC 加密令牌' },
+    { label: 'PEM 证书', text: '-----BEGIN CERTIFICATE-----\nMIIBszCCARygAwIBAgIFEDRVM3AwDQYJKoZIhvcNAQELBQAwXjELMAkGA1UE\n-----END CERTIFICATE-----', expectId: 'pem-certificate', category: 'credential', usage: '服务器 TLS 证书' },
+    { label: 'PGP 加密消息', text: '-----BEGIN PGP MESSAGE-----\nhQEMAyC1GdYzW5QBAQf/ZrZu\n-----END PGP MESSAGE-----', expectId: 'pgp-message', category: 'credential', usage: '邮件 / 文件加密' },
+    { label: 'age 私钥', text: 'AGE-SECRET-KEY-1GFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPYYSJZGFPW7Q', expectId: 'age-secret-key', category: 'credential', usage: 'age 文件加密' },
+    { label: '比特币 WIF 私钥', text: '5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ', expectId: 'bitcoin-wif', altIds: ['base58check'], category: 'credential', usage: '钱包导入私钥' },
+    { label: 'Ripple 地址', text: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh', expectId: 'xrp-address', category: 'credential', usage: 'XRP 收款地址' },
+    { label: 'Dogecoin 地址', text: 'DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L', expectId: 'dogecoin-address', altIds: ['base58check'], category: 'credential', usage: 'DOGE 收款地址' },
+    { label: 'Django 旧版哈希', text: 'sha256$abc$5f4dcc3b5aa765d61d8327deb882cf99', expectId: 'hash-django-legacy', category: 'hash', usage: 'Django 1.x 数据库' },
+    { label: 'SHA-3-256 摘要', text: 'a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a', category: 'hash', usage: '以太坊 / 新版摘要' },
+    { label: 'BLAKE2b-256 摘要', text: '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8', category: 'hash', usage: '现代摘要' },
+    { label: 'RIPEMD-160 摘要', text: '108f07b8382412612c048d07d13f814118445acd', category: 'hash', usage: '比特币地址中间值' },
+    { label: 'Django 新格式 sha256$', text: 'sha256$abcdefgh$5f4dcc3b5aa765d61d8327deb882cf99', category: 'hash', usage: 'Django 2.x' },
+    { label: 'yescrypt（Linux 新 shadow）', text: '$y$j9T$abcdefghijklmnopqrstuv$abcdefghijklmnopqrstuvwxyz1234567890', category: 'hash', usage: 'Debian/Ubuntu 新版 shadow' },
+    { label: 'base85（Adobe ASCII85）', text: '<~BOu!rD]j7BEbo7~>', expectId: 'ascii85', category: 'encoding', usage: 'PDF / PostScript' },
+    { label: 'uuencode', text: 'begin 644 test.bin\n#86)C\n`\nend', expectId: 'uuencode', category: 'encoding', usage: '老邮件附件' },
+    { label: 'quoted-printable', text: '=E4=BD=A0=E5=A5=BD', expectId: 'quoted-printable', category: 'encoding', usage: '邮件正文 / MIME' },
+    { label: 'Data URI', text: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', expectId: 'data-uri', category: 'encoding', usage: '内联图片 / 前端配置' },
+    { label: 'HTTP Basic 认证头', text: 'Authorization: Basic dXNlcjpwYXNzd29yZA==', expectId: 'http-basic', category: 'credential', usage: '抓包 / 接口调试' },
+    { label: 'gzip 后的 Base64', text: 'H4sIAAAAAAAAA8tIzcnJBwCGphA2BQAAAA==', expectId: 'base64', altIds: ['base64-binary'], category: 'encoding', usage: '压缩后传输' },
+    { label: 'protobuf 字节 hex', text: '0a05616c69636512043c2a04', expectId: 'hex', category: 'encoding', usage: 'gRPC / protobuf 抓包' },
+    { label: 'NTLM（与 MD5 同长小写）', text: '5d41402abc4b2a76b9719d911017c592', expectId: 'hash-md5', altIds: ['hash-md4'], category: 'hash', usage: 'Windows SAM 导出' },
   ];
 }

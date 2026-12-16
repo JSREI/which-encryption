@@ -31,11 +31,13 @@ which-encryption 会把候选按概率排序，给出**依据**，并尝试**逐
 | 类别 | 内容 |
 | --- | --- |
 | 编码 | Base64 / Base64URL / Base32 / Base58、Hex、URL 百分号编码、GB2312/GBK（含老式 `escape()`）、HTML 实体、Unicode 转义、摩尔斯、二进制串、ASCII 十进制、多层编码套娃 |
-| 哈希 | MD4 / MD5 / SHA-1 / SHA-224 / SHA-256 / SHA-384 / SHA-512 / CRC32，支持提供明文精确校验；能识别 Base64 封装的摘要 |
-| 加密 / 令牌 | JWT（含 Header/Payload 解析、`alg=none` 预警）、AES-CBC/GCM 密文形态、RSA 密文、PEM 密钥 |
+| 哈希 | 「裸摘要」MD4 / MD5 / SHA-1 / SHA-224 / SHA-256 / SHA-384 / SHA-512 / CRC32，支持提供明文精确校验；Base64 封装的摘要 |
+| 哈希（带标识） | 现代密码哈希格式：bcrypt（`$2a/$2b/$2y`）、PHPass（`$P$/$H$`，WordPress/phpBB/Joomla）、SHA-512 Crypt（`$6$`）、SHA-256 Crypt（`$5$`）、MD5 Crypt（`$1$`）、Apache APR1、Django PBKDF2/旧版 `sha256$`、Argon2、scrypt、Drupal 7、MySQL 5.x / MySQL323、PKCS5S2、加盐 `hash:salt`；命中后给出 hashcat / john 模式线索 |
+| 加密 / 令牌 | JWT（Header/Payload 解析、`alg=none` 预警）、JWE（5 段紧凑格式）、AES-CBC/GCM 形态、RSA 密文、PEM 公钥/证书、PGP 消息 |
+| 凭证 / 密钥 | GitHub / GitLab / Slack / Stripe / SendGrid / npm / PyPI / Shopify / Notion / Discord / Google / Mailchimp / Mailgun、AWS Access Key、TOTP URI、SSH 公钥、PEM/OpenSSH 私钥、age 私钥；Ethereum / Bitcoin（P2PKH/P2SH/Bech32/WIF）/ Solana / XRP / Dogecoin / Monero 地址、数据库连接串 |
 | 数据 | UUID、Base58Check（比特币地址 / WIF）、Unix 时间戳、数字 ID |
 
-识别结果带概率，并显式区分「确定性结构」（JWT、UUID）与「字母表猜测」（Base58 vs Base64）。
+识别结果带概率，并显式区分「确定性结构」（JWT、UUID、bcrypt、带前缀的 Token）与「字母表猜测」（Base58 vs Base64）。**凭证 / 密码哈希命中时，会主动把 Base64 / Base32 / hex 等字母表候选压到 0**——AWS Access Key 恰好落在 Base64 字母表里，但它不是 Base64。
 
 ## 实现要点
 
@@ -52,36 +54,60 @@ which-encryption 会把候选按概率排序，给出**依据**，并尝试**逐
 | 项目 | 借鉴的点 | 在本项目中的落点 |
 | --- | --- | --- |
 | [Ciphey](https://github.com/bee-san/Ciphey) | 用 **checker 组合**判定「解出来是不是明文」，而不是只匹配格式；明文检查采用英文词表 + 四元组统计 + JSON/代码结构 | 解码链的「是否继续向下解」、`textLikelihood`、plain-text 兜底 |
-| [lemmeknow](https://github.com/swanandx/lemmeknow)（Ciphey 的格式库） | 120+ 条带 **Rarity** 等级的格式正则；匹配后还要做「可信度」二次校验（URL 必须有 scheme 等） | 候选的原始分数按「结构确定程度」分层；弱匹配不给 100% |
-| [Name-That-Hash](https://github.com/HashPals/Name-That-Hash) | 用 hexcat / hashcat 的 **原型正则 + 流行度排序**：32 位 hex 同时命中 MD5/MD4/NTLM 等，按常见程度排序 | 哈希按长度出候选、同长算法按使用频率排序（MD5 优先于 MD4），并提供 hashcat 模式线索 |
-| [hashID](https://github.com/psypanda/hashID) / hash-identifier | 覆盖带前缀 / 带盐的哈希形态（`$md5$`、`md5:salt`）；**长度表必须准确** | 修正了 SHA-384 长度（96 hex 而非 48），补齐 SHA-224 实现 |
+| [lemmeknow](https://github.com/swanandx/lemmeknow)（Ciphey 的格式库） | 120+ 条带 **Rarity** 等级的格式正则；匹配后还要做「可信度」二次校验（URL 必须有 scheme 等） | `src/core/detect/credentials.ts`：只收带强前缀的凭证格式，按确定性给分；靶场的 `external.ts` 直接采用其公开示例 |
+| [Name-That-Hash](https://github.com/HashPals/Name-That-Hash) | 用 hashcat / john 的 **原型正则 + 流行度排序**：32 位 hex 同时命中 MD5/MD4/NTLM 等，按常见程度排序 | 哈希按长度出候选、同长算法按使用频率排序（MD5 优先于 MD4） |
+| [hashID](https://github.com/psypanda/hashID) / hash-identifier | 覆盖带前缀 / 带盐的哈希形态（`$md5$`、`md5:salt`）；**长度表必须准确** | `src/core/detect/password.ts`：bcrypt / PHPass / crypt / PBKDF2 / Argon2 / scrypt 等原型（hashcat 编号已对照官方 wiki）；修正了 SHA-384 长度（96 hex 而非 48） |
 
 关键结论：**「长度 + 正则」只能给出候选，不能给出概率**。所以本项目把「格式匹配」与「内容可信度」分开打分，再用归一化得到概率；「弱匹配」不会因为只有一个候选就被归一化成 100%。
 
+实现时踩过 / 修掉的真实误报（都进了回归测试）：
+
+- `Base64(明文)` 曾被当成「Base64 封装的摘要」——摘要字节不可能是可读 UTF-8，现在先做可读性判定；
+- hex 编码的明文曾被 Base64 抢冠军——先按字节解码，可读则 Base64 大幅降权；
+- `AWS Access Key` 曾与 Base64/Base32 并列——凭证 / 密码哈希命中时，弱字母表候选直接压到 0；
+- `Ethereum 地址（0x + 40 hex）` 曾被当成 SHA-1 摘要；`Django Token 式` 前缀曾漏识别。
+
 ## 二、靶场（评测识别能力）
 
-靶场是确定性生成的样本集，知道每条的**真值**，用来量化而不是凭感觉判断「准不准」。
+靶场是知道**真值**的样本集，用来量化而不是凭感觉判断「准不准」。它分四套：
+
+| 语料 | 位置 | 作用 |
+| --- | --- | --- |
+| **curated** | `src/lab/range.ts` | 手写边界样本 + 每种编码 / 哈希 / 凭证的确定性样例（快，`npm test` 用） |
+| **generated** | `src/lab/generator.ts` | 按固定种子生成的 **10 万+** 大规模语料：长度 × 字符集 × 形态 × 嵌套 × 哈希算法 × 凭证类型轮流覆盖 |
+| **external** | `src/lab/external.ts` | **冻结**的第三方串：直接取自 lemmeknow / hashID / openssl / Python 标准库的公开示例，不随引擎改动重新生成 |
+| **stress** | `src/lab/range.ts` 的 `stressVectors()` | 真实世界会遇到、但未必已覆盖的形态（SHA-3、yescrypt、base85、uuencode、QP、protobuf…）。**只统计覆盖率，不设门槛**，用来观察引擎能力趋势 |
 
 ```bash
 npm run build:agent
-node bin/which-encryption-range.mjs        # 人类可读报告
-node bin/which-encryption-range.mjs --json # 机器可读
+node bin/which-encryption-range.mjs              # 精选集（快，默认）
+node bin/which-encryption-range.mjs --large      # 大规模语料：11.5 万正样本 + 4 万负样本
+node bin/which-encryption-range.mjs --json       # 机器可读（CI / 看板）
+node bin/which-encryption-range.mjs --strict     # 未达门槛时退出码 1
+node bin/which-encryption-range.mjs --failures   # 只看失败样本
+# --large 规模可调（CI 夜间任务）：
+WE_RANGE_SELF=200000 WE_RANGE_EXTERNAL=10000 WE_RANGE_NEGATIVES=80000 node bin/which-encryption-range.mjs --large
 ```
 
-当前指标（40 个正样本 / 18 个负样本）：
+当前指标（固定种子，可复现）：
 
-| 指标 | 结果 |
-| --- | --- |
-| top-1 命中 | 40/40（100%） |
-| top-3 命中 | 40/40 |
-| MRR | 1.000 |
-| 负样本误报 | 0/18 |
+| 指标 | 精选集 | 大规模语料（`--large`） |
+| --- | --- | --- |
+| 正样本 | 95 | **114 997** |
+| top-1 命中 | 95/95（100%） | 114 997/114 997（100%） |
+| top-3 命中 | 100% | 100% |
+| MRR | 1.000 | 1.000 |
+| 负样本误报 | 0/30 | 7/40 000（0.02%） |
+| 第三方冻结语料 | 26/26 | 5 000/5 000 |
+| 压力集覆盖率 | 16/16 | 16/16 |
 
-样本覆盖：Base64 各种形态、Base32、Hex、URL（UTF-8 / GB2312）、HTML 实体、Unicode 转义、二进制、摩尔斯、ASCII 十进制、多层嵌套、7 种哈希、JWT、AES 形态、PEM、UUID、时间戳、Base58Check；负样本包括普通中英文、驼峰变量名、HTTP 头名、CSS 颜色、版本号、日期、手机号等。
+门槛写在 `range-runner.ts` 的 `THRESHOLDS`（top1 ≥ 95%、MRR ≥ 0.95、**按类别**误报 ≤ 10%），`tests/range.test.ts` 与 `--strict` 共用同一份定义。Nightly 工作流 `.github/workflows/large-range.yml` 每天跑一次 10 万+ 的 `--strict`，未达门槛会让 CI 失败。
 
-另有一组**独立验证集**（样本直接取自 Python `hashlib` / `base64` 的标准输出，不是本引擎自己生成的），用于防止「对着自己造的样本过拟合」，已纳入 `tests/range.test.ts`。正是这组样本暴露并修掉了 SHA-384 长度错误。
+失败样本会带失败原因（`top-wrong` 排序错 / `missed` 未识别 / `no-candidates`），并列出冠军是谁，方便直接定位是「缺检测器」还是「打分被抢」。按来源、按类别、按转换族分别统计，避免「自造样本全过就以为天下无敌」。
 
-> 靶场指标来自我们自己构造的样本，只能说明「在这些形态上没退化」，不等于对任意未知字符串都 100%。要提升泛化能力，最直接的方式是把真实遇到的样本补进 `src/core/range.ts`。
+**剩余 7 条负样本「误报」是刻意保留的**：Solana 公钥与随机 token 在结构上完全无法区分（都是 32 字节随机 Base58、没有校验和）。真实地址远多于同形随机串，所以引擎仍把它作为 top，但概率压到 60% 并与「普通文本」并列，不假装确定。XRP 地址则用 Ripple 字母表做 Base58Check 校验，通过才是 95% 的确定结论。
+
+> 100% 本身是过拟合的警示而不是炫耀的资本：self 与 generated 都是「已知形态」，真实世界的未知形态都在 stress 里。要提升泛化能力，正确做法是**把真实遇到的新形态补进 stress → 实现检测器 → 它才会变成 positive**，而不是只改阈值让报告变绿。
 
 ## 三、本地开发与部署
 
@@ -189,7 +215,8 @@ interface AnalysisResult {
 
 ```bash
 npm run build   # 集成测试依赖 bin/ 产物
-npm test        # 42 个测试：识别引擎、误报回归、CLI 与 MCP 握手
+npm test        # 115 个测试：识别引擎、密码哈希 / 凭证、特殊编码、靶场、误报回归、CLI 与 MCP 握手
+WE_RANGE_LARGE=1 npx vitest run tests/range.test.ts   # 额外跑 10 万+ 大规模语料（约 40s）
 ```
 
 集成测试直接驱动 `bin/which-encryption.mjs` 与 `bin/which-encryption-mcp.mjs`，
@@ -201,12 +228,15 @@ npm test        # 42 个测试：识别引擎、误报回归、CLI 与 MCP 握�
 src/
 ├── core/              纯 TS 识别引擎（浏览器 / Node 通用）
 │   ├── analyze.ts     主入口 analyze()
-│   ├── detect/        编码 / 哈希 / 加密结构检测器
+│   ├── detect/        编码 / 哈希 / 加密结构 / 密码哈希 / 凭证 / 特殊编码检测器
 │   ├── decoders.ts    逐层解码链
 │   ├── hashes.ts      MD5/SHA 等手写实现
 │   ├── gb2312.ts      中文编码表
-│   ├── range.ts       靶场样本（确定性生成 + 独立验证集）
-│   └── range-runner.ts 靶场指标统计
+├── lab/               靶场（Node only，不进浏览器产物）
+│   ├── range.ts       手写样本 + 压力集
+│   ├── generator.ts   10 万+ 大规模确定性语料（含 Python 标准库交叉验证）
+│   ├── external.ts    第三方冻结语料
+│   └── range-runner.ts 指标统计
 ├── agent/             CLI / MCP server / 靶场报告 / 格式化
 ├── main.tsx           React 界面
 public/lib/            发布的浏览器库（构建产物）

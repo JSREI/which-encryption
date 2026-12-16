@@ -93,10 +93,14 @@ function callTool(name: string, args: Record<string, unknown>) {
   if (name === 'run_range') {
     const report = runRange();
     const top1 = (report.top1 / report.total) * 100;
+    const stressSupported = report.stress.filter((s) => s.supported === true).length;
+    const stressTracked = report.stress.filter((s) => s.supported !== null).length;
     return textContent(
       `top-1 ${report.top1}/${report.total} (${top1.toFixed(1)}%) · top-3 ${report.top3}/${report.total} · MRR ${report.mrr.toFixed(3)} · 误报 ${report.negatives.falsePositive}/${report.negatives.total}` +
+        ` · 第三方语料 ${report.byOrigin.external.top1}/${report.byOrigin.external.total}` +
+        ` · 压力集覆盖 ${stressSupported}/${stressTracked}` +
         (report.failures.length
-          ? '\n失败样本：' + report.failures.map((f) => `${f.label}→${f.top?.id ?? 'none'}`).join('，')
+          ? '\n失败样本：' + report.failures.map((f) => `${f.label}→${f.top?.id ?? 'none'}(${f.failReason})`).join('，')
           : ''),
     );
   }

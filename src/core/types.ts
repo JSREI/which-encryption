@@ -5,7 +5,7 @@
  * 这样 web 界面、CLI、MCP server 可以共用同一套逻辑。
  */
 
-export type Category = 'encoding' | 'hash' | 'crypto' | 'data';
+export type Category = 'encoding' | 'hash' | 'crypto' | 'data' | 'credential';
 
 export type HashAlgo = 'md5' | 'md4' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'crc32';
 
@@ -35,6 +35,12 @@ export interface DetectionContext {
   /** 中文字符占比 */
   cjkRatio: number;
   base64: CharClassStats;
+  /** 内部行数（`\n` 计数 + 1），用于识别 PEM / SSH / 折行 Base64 */
+  lineCount: number;
+  /** 去空白后的长度，token 类判定更有意义 */
+  compactLength: number;
+  /** Uint8Array 解码后的可打印字节占比（0..1） */
+  printableByteRatio: number;
 }
 
 export interface Candidate {

@@ -1,0 +1,30 @@
+name: Large range evaluation
+
+on:
+  schedule:
+    # 每天 03:17 UTC（避开整点，减少公共资源排队）
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  large-range:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:agent
+      # 10 万+ 正样本 / 3 万+ 负样本，未达门槛时退出码 1
+      - run: node bin/which-encryption-range.mjs --large --strict
+      # 也保留机器可读报告，便于后续做趋势看板
+      - run: node bin/which-encryption-range.mjs --large --json > large-range-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: large-range-report
+          path: large-range-report.json

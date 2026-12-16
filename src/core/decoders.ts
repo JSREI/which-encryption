@@ -16,6 +16,11 @@ import {
 } from './bytes.ts';
 import { gb2312Encode, gb2312Stats } from './gb2312.ts';
 import { htmlEntityDecode, unicodeUnescape } from './detect/encoding.ts';
+import {
+  ascii85Decode,
+  quotedPrintableDecodeBytes,
+  uuencodeDecode,
+} from './detect/special-encoding.ts';
 import type { ChainStep } from './types.ts';
 import { truncateMiddle } from './util.ts';
 
@@ -32,7 +37,10 @@ export type DecoderName =
   | 'gb2312-url'
   | 'gb2312-decimal'
   | 'ascii-decimal'
-  | 'binary';
+  | 'binary'
+  | 'ascii85'
+  | 'uuencode'
+  | 'quoted-printable';
 
 export interface DecodeOutcome {
   decoder: DecoderName;
@@ -59,6 +67,9 @@ const DECODER_NAMES: Record<DecoderName, string> = {
   'gb2312-decimal': 'GB2312（8 位数字）解码',
   'ascii-decimal': 'ASCII 十进制解码',
   binary: '二进制 → 字节 → 文本',
+  ascii85: 'ASCII85 解码',
+  uuencode: 'uuencode 解码',
+  'quoted-printable': 'Quoted-Printable 解码',
 };
 
 export function decoderName(d: DecoderName): string {
@@ -262,6 +273,55 @@ export function tryDecoders(input: string): DecodeOutcome[] {
     }
   }
 
+  // ASCII85（Adobe 变体）
+  if (/^<~[\s\S]*~>$/.test(s.replace(/\s/g, ''))) {
+    const bytes = ascii85Decode(s);
+    if (bytes) {
+      const { text, valid } = textOfBytes(bytes);
+      if (valid && printableRatio(text) > 0.9) {
+        out.push({
+          decoder: 'ascii85',
+          name: DECODER_NAMES.ascii85,
+          output: text,
+          utf8Valid: true,
+          continueWith: true,
+        });
+      }
+    }
+  }
+
+  // uuencode
+  if (/^begin\s+\d{3}/.test(s)) {
+    const bytes = uuencodeDecode(s);
+    if (bytes && bytes.length) {
+      const { text, valid } = textOfBytes(bytes);
+      if (valid && printableRatio(text) > 0.9) {
+        out.push({
+          decoder: 'uuencode',
+          name: DECODER_NAMES.uuencode,
+          output: text,
+          utf8Valid: true,
+          continueWith: true,
+        });
+      }
+    }
+  }
+
+  // Quoted-Printable（MIME 邮件）：与 URL 编码的 %XX 区分
+  if (/=[0-9A-Fa-f]{2}/.test(s) && !/%[0-9A-Fa-f]{2}/.test(s)) {
+    const bytes = quotedPrintableDecodeBytes(s);
+    const { text, valid } = textOfBytes(bytes);
+    if (valid && printableRatio(text) > 0.9 && text !== s) {
+      out.push({
+        decoder: 'quoted-printable',
+        name: DECODER_NAMES['quoted-printable'],
+        output: text,
+        utf8Valid: true,
+        continueWith: true,
+      });
+    }
+  }
+
   // ASCII 十进制
   if (/^[0-9]+$/.test(s) && s.length % 2 === 0 && s.length >= 8) {
     const text = asciiFromDecimalPairs(s);
@@ -442,8 +502,10 @@ export function looksLikeNaturalText(s: string): boolean {
   if (/^\s*[{[]/.test(s) && /^\s*[{[][\s\S]*[}\]]\s*$/.test(s)) return true;
   if (/^(https?:|wss?:|ftp:)/i.test(s)) return true;
   if (/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s)) return true;
-  if (/\b[a-zA-Z]{4,}\s+[a-zA-Z]{3,}\s+[a-zA-Z]{3,}\b/.test(s)) return true;
-  if (/^(?:[A-Za-z0-9+/=]{8,})$/.test(s) && !/[=]{1,2}$/.test(s) === false) return false;
+  if (/\b[a-zA-Z]{4,}\s+[a-zA-Z]{3,}\b/.test(s)) return true;
+  // 一行普通英文文本（含空格 + 多个词）：`hello world` 不需要再解码
+  if (/\s/.test(s) && /[A-Za-z]{3,}/.test(s) && !/^[A-Za-z0-9+/=_\-\s]+$/.test(s)) return true;
+  if (/^[A-Za-z0-9+/=]{8,}$/.test(s) && !/[=]{1,2}$/.test(s) === false) return false;
   return false;
 }
 

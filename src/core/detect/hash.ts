@@ -8,6 +8,7 @@
  */
 
 import type { CandidateDraft, DetectionContext } from '../types.ts';
+import { decodeBase64 } from '../bytes.ts';
 import { HASH_ALGOS, hashBytes, matchHash } from '../hashes.ts';
 import { clamp } from '../util.ts';
 
@@ -28,9 +29,10 @@ const BY_LENGTH: Probe[] = [
 ];
 
 /** 由「hex 长度」与「内容像不像随机摘要」给出候选 */
-export function detectHexHash(ctx: DetectionContext, plaintext?: string): CandidateDraft[] {
-  const raw = ctx.s.replace(/^0x/i, '');
+export function detectHexHash(ctx: DetectionContext, plaintext?: string): CandidateDraft[] {  const raw = ctx.s.replace(/^0x/i, '');
   if (!/^[0-9a-fA-F]+$/.test(raw)) return [];
+  // 0x + 40 位 hex 是 Ethereum 地址（确定性凭证），不是 SHA-1 摘要
+  if (/^0x[0-9a-fA-F]{40}$/i.test(ctx.s)) return [];
   // 纯 0/1 串（二进制数据）虽然也落在 hex 字母表里，但不应被当作摘要
   if (/^[01]+$/.test(raw)) return [];
   const len = raw.length;
@@ -59,8 +61,12 @@ export function detectHexHash(ctx: DetectionContext, plaintext?: string): Candid
     }
   }
 
-  // 按长度猜
-  const hit = BY_LENGTH.find((p) => p.hexLen === len);
+  // 按长度猜。
+  // 但「整串 hex 按字节解码后是合法文本」是「hex 编码的明文」的强证据：
+  // 真摘要的字节是随机的，不可能整体构成可打印 UTF-8。此时长度恰好撞上
+  // 某个摘要长度（如 56=SHA-224）也只是巧合，不该当哈希。
+  const hexDecodedText = len % 2 === 0 ? hexToReadableText(raw) : null;
+  const hit = hexDecodedText ? undefined : BY_LENGTH.find((p) => p.hexLen === len);
   if (hit) {
     const names = hit.algorithms.map((a) => a.toUpperCase());
     let score = hit.score;
@@ -102,13 +108,15 @@ export function detectHexHash(ctx: DetectionContext, plaintext?: string): Candid
   }
 
   // 短 hex：CRC 或截断
+  // 8 位 hex 是 CRC32 / 截断哈希的形态，但 git 短哈希、颜色值也长这样。
+  // 单凭长度不足以成为结论：给一个弱候选，让它不会成为「唯一候选被归一化 100%」。
   if (len === 8) {
     out.push({
       id: 'hash-crc32',
-      name: 'CRC32',
+      name: 'CRC32 / 截断哈希（8 位 hex）',
       category: 'hash',
-      score: 0.62,
-      note: '8 位 hex 常见于 CRC32 校验值，或截断过的哈希',
+      score: 0.28,
+      note: '8 位 hex 常见于 CRC32 校验值、git 短哈希或截断过的哈希',
       evidence: ['长度 8 = 4 字节'],
       algorithm: 'crc32',
     });
@@ -137,6 +145,13 @@ export function detectBase64Digest(ctx: DetectionContext, bytes: Uint8Array | nu
   };
   const algs = byLen[n];
   if (!algs) return [];
+  // 解码结果是可读文本（API 里的 base64 JSON / 中文）时，
+  // 它是「编码后的明文」而不是「摘要封装」；摘要字节不可能是可读文本。
+  if (decodesToReadableText(ctx.s)) return [];
+  // 「Base64 封装摘要」的证据必须更充分：摘要的 Base64 通常带 `=` 填充，
+  // 或至少含 `+` / `/`（64 个符号只有字母数字 62 个里的 62/64，纯字母数字的
+  // 随机 Token 与摘要看起来完全一样）。没有这些签名就不下这个结论。
+  if (!/[+/=]/.test(ctx.s)) return [];
   // 只是「解码后长度等于摘要长度」证据太弱：AES 密文、随机数据也常是这个长度。
   // 要求字节分布足够随机（接近均匀，无明显结构/重复），才怀疑是摘要封装。
   const distinct = new Set(bytes).size;
@@ -158,6 +173,41 @@ export function detectBase64Digest(ctx: DetectionContext, bytes: Uint8Array | nu
       algorithm: algs[0].toLowerCase().replace('-', '') as never,
     },
   ];
+}
+
+/** 整串 hex 按字节解码是否是「可读文本」（可打印比例 ≥ 0.9 且含字母/中文） */
+function hexToReadableText(hex: string): string | null {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  // 必须是严格合法 UTF-8：随机摘要几乎不可能通过这一关
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  // 且要像文本：含空格 / 两个连续字母 / 两个连续汉字
+  if (!/[\s]/.test(text) && !/[A-Za-z]{2,}/.test(text) && !/[一-鿿]{2,}/.test(text)) return null;
+  let printable = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    if (cp === 9 || cp === 10 || cp === 13 || (cp >= 0x20 && cp !== 0x7f)) printable++;
+  }
+  return printable / text.length >= 0.95 ? text : null;
+}
+
+/** Base64 解码后是否是「可读文本」（可打印比例 ≥ 0.9 且含字母/中文） */
+function decodesToReadableText(b64: string): boolean {
+  const dec = decodeBase64(b64);
+  if (!dec.bytes) return false;
+  let printable = 0;
+  let letters = 0;
+  for (const b of dec.bytes) {
+    if (b === 9 || b === 10 || b === 13 || (b >= 0x20 && b < 0x7f) || b >= 0x80) printable++;
+    if ((b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) || b >= 0x80) letters++;
+  }
+  const n = dec.bytes.length;
+  return n > 0 && printable / n >= 0.9 && letters / n >= 0.5;
 }
 
 /** SHA1 -> SHA-1 / SHA224 -> SHA-224 / MD5 保持原样 */
