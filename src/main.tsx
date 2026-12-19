@@ -38,11 +38,12 @@ function useTheme(): [Theme, (t: Theme) => void] {
   return [theme, setTheme];
 }
 
+/** 主题切换：报告抬头里的三态文字链接，不用分段控件 */
 function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (t: Theme) => void }) {
-  const options: { value: Theme; label: string; icon: React.ReactNode }[] = [
-    { value: 'system', label: '跟随系统', icon: <IconMonitor /> },
-    { value: 'dark', label: '深色', icon: <IconMoon /> },
-    { value: 'light', label: '浅色', icon: <IconSun /> },
+  const options: { value: Theme; label: string }[] = [
+    { value: 'system', label: '系统' },
+    { value: 'dark', label: '深色' },
+    { value: 'light', label: '浅色' },
   ];
   return (
     <div className="theme-switch" role="radiogroup" aria-label="界面主题">
@@ -53,11 +54,9 @@ function ThemeSwitch({ theme, onChange }: { theme: Theme; onChange: (t: Theme) =
           role="radio"
           aria-checked={theme === o.value}
           className="theme-opt"
-          title={o.label}
           onClick={() => onChange(o.value)}
         >
-          {o.icon}
-          <span>{o.label}</span>
+          {o.label}
         </button>
       ))}
     </div>
@@ -83,7 +82,6 @@ function useClipboard() {
       timer.current = window.setTimeout(() => setCopied(null), 1600);
     };
     navigator.clipboard?.writeText(text).then(done, () => {
-      // 老浏览器 / 非安全上下文：退回到 textarea + execCommand
       try {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -103,106 +101,48 @@ function useClipboard() {
 }
 
 /* ------------------------------------------------------------------------- */
-/* 图标（内联 SVG，避免外部依赖）                                             */
+/* 图标：线条极简，无填充                                                 */
 /* ------------------------------------------------------------------------- */
 
 const svgProps = {
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 1.7,
+  strokeWidth: 1.6,
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
   'aria-hidden': true,
 };
 
-function IconMonitor() {
-  return (
-    <svg {...svgProps}>
-      <rect x="2.5" y="4" width="19" height="13" rx="2" />
-      <path d="M8.5 21h7M12 17v4" />
-    </svg>
-  );
-}
-function IconMoon() {
-  return (
-    <svg {...svgProps}>
-      <path d="M20 14.5A8.2 8.2 0 0 1 9.5 4a8.3 8.3 0 1 0 10.5 10.5Z" />
-    </svg>
-  );
-}
-function IconSun() {
-  return (
-    <svg {...svgProps}>
-      <circle cx="12" cy="12" r="4.2" />
-      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4" />
-    </svg>
-  );
-}
 function IconClose() {
   return (
-    <svg {...svgProps}>
+    <svg {...svgProps} style={{ width: 11, height: 11 }}>
       <path d="m6 6 12 12M18 6 6 18" />
     </svg>
   );
 }
+
 function IconChevron() {
   return (
-    <svg className="row-chevron" {...svgProps}>
-      <path d="m6 9 6 6 6-6" />
+    <svg className="chevron" {...svgProps}>
+      <path d="m5 9 7 7 7-7" />
     </svg>
   );
 }
-function IconCopy() {
-  return (
-    <svg {...svgProps}>
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M15 9V6.5A1.5 1.5 0 0 0 13.5 5h-8A1.5 1.5 0 0 0 4 6.5v8A1.5 1.5 0 0 0 5.5 16H9" />
-    </svg>
-  );
-}
-function IconCheck() {
-  return (
-    <svg {...svgProps}>
-      <path d="m4.5 12.5 5 5 10-11" />
-    </svg>
-  );
-}
-function IconShield() {
-  return (
-    <svg {...svgProps}>
-      <path d="M12 3l7 3v5.5c0 4.3-2.8 7.8-7 9.5-4.2-1.7-7-5.2-7-9.5V6z" />
-      <path d="m9 12 2.2 2.2L15.4 10" />
-    </svg>
-  );
-}
-function IconSpark() {
-  return (
-    <svg {...svgProps}>
-      <path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21M5.7 5.7l2.4 2.4M15.9 15.9l2.4 2.4M18.3 5.7l-2.4 2.4M8.1 15.9L5.7 18.3" />
-    </svg>
-  );
-}
-function IconArrowUpRight() {
-  return (
-    <svg {...svgProps} style={{ width: 11, height: 11 }}>
-      <path d="M7 17 17 7M9 7h8v8" />
-    </svg>
-  );
-}
+
 /* ------------------------------------------------------------------------- */
-/* 基础映射与格式化                                                           */
+/* 类别与格式                                                                 */
 /* ------------------------------------------------------------------------- */
 
 type CategoryKey = 'encoding' | 'hash' | 'crypto' | 'credential' | 'data';
 
 const CATEGORY_META: Record<string, { label: string; color: string }> = {
-  encoding: { label: '编码', color: 'var(--cat-encoding)' },
-  hash: { label: '哈希', color: 'var(--cat-hash)' },
-  crypto: { label: '加密 / 令牌', color: 'var(--cat-crypto)' },
-  credential: { label: '凭证', color: 'var(--cat-credential)' },
-  data: { label: '数据 / 文本', color: 'var(--cat-data)' },
-  plain: { label: '文本', color: 'var(--cat-plain)' },
+  encoding: { label: '编码', color: 'var(--mark-encoding)' },
+  hash: { label: '哈希', color: 'var(--mark-hash)' },
+  crypto: { label: '加密 / 令牌', color: 'var(--mark-crypto)' },
+  credential: { label: '凭证', color: 'var(--mark-credential)' },
+  data: { label: '数据 / 文本', color: 'var(--mark-data)' },
+  plain: { label: '文本', color: 'var(--mark-data)' },
 };
 
 const CATEGORIES: CategoryKey[] = ['encoding', 'hash', 'crypto', 'credential', 'data'];
@@ -215,28 +155,29 @@ function percent(p: number): string {
   const v = p * 100;
   if (v >= 99.995) return '100%';
   if (v < 0.01) return '<0.01%';
-  return `${v.toFixed(v >= 10 ? 1 : 2)}%`;
+  if (v >= 10) return `${v.toFixed(1)}%`;
+  return `${v.toFixed(2)}%`;
 }
 
+/** 结论摘要（用于复制） */
 function summarize(result: AnalysisResult): string {
   const top = result.top;
   if (!top) return '';
   const cat = catOf(top).label;
-  const lines = [
-    `结论：${top.name}（${cat}，把握 ${percent(top.probability)}）`,
-    top.note,
-  ];
+  const lines = [`结论：${top.name}（${cat}，把握 ${percent(top.probability)}）`, top.note];
   if (top.evidence?.length) lines.push(`依据：${top.evidence.join('；')}`);
   const alts = result.candidates.slice(1, 4);
   if (alts.length) lines.push(`其他可能：${alts.map((c) => `${c.name} ${percent(c.probability)}`).join('、')}`);
   const last = result.decodeChain[result.decodeChain.length - 1];
-  if (last) lines.push('解码链：' + result.decodeChain.map((s) => s.name.replace(' 解码', '')).join(' → '));
-  if (last) lines.push(`最终内容：${last.value}`);
+  if (last) {
+    lines.push('解码链：' + result.decodeChain.map((s) => s.name.replace(' 解码', '')).join(' → '));
+    lines.push(`最终内容：${last.value}`);
+  }
   return lines.join('\n');
 }
 
 /* ------------------------------------------------------------------------- */
-/* 子组件                                                                     */
+/* 样本                                                                       */
 /* ------------------------------------------------------------------------- */
 
 const SAMPLES: { label: string; value: string; cat: CategoryKey }[] = [
@@ -254,21 +195,50 @@ const SAMPLES: { label: string; value: string; cat: CategoryKey }[] = [
 
 const MAX_INPUT = 200;
 
-function Hero() {
+/* ------------------------------------------------------------------------- */
+/* 页头与导语                                                                 */
+/* ------------------------------------------------------------------------- */
+
+function Masthead({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void }) {
   return (
-    <section className="hero">
-      <h1 className="hero-title">
-        这段字符串<span className="grad">到底是什么</span>？
+    <header className="masthead">
+      <div className="masthead-inner">
+        <a className="brand" href={location.pathname} aria-label="which-encryption 首页">
+          <span className="brand-name">which-encryption</span>
+          <span className="brand-meta">本地运行，不上传</span>
+        </a>
+        <div className="masthead-tools">
+          <a className="bare-link" href="https://github.com/JSREI/which-encryption" target="_blank" rel="noreferrer">
+            仓库
+          </a>
+          <ThemeSwitch theme={theme} onChange={setTheme} />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function Lede() {
+  return (
+    <section className="lede">
+      <h1 className="lede-title">
+        这段字符串
+        <br />
+        是什么编码、加密或哈希？
       </h1>
-      <p className="hero-sub">
-        粘贴 <code>token</code> / <code>hash</code> / <code>密文</code>，立刻得到按概率排序的候选结论、判断依据，以及逐层解开后的明文。
-        全部计算在浏览器本地完成。
+      <p className="lede-body">
+        粘贴任意一串可疑文本，工具会按概率排出候选结论、列出判断依据，并尝试逐层解码直到看到明文。
+        识别与解码都在本机浏览器内完成，不上传任何内容。
       </p>
     </section>
   );
 }
 
-function Console({
+/* ------------------------------------------------------------------------- */
+/* 输入                                                                       */
+/* ------------------------------------------------------------------------- */
+
+function InputBlock({
   input,
   setInput,
   plaintext,
@@ -277,7 +247,7 @@ function Console({
   setShowPlaintext,
   analyzeEnabled,
   setAnalyzeEnabled,
-  onSample,
+  conformance,
 }: {
   input: string;
   setInput: (s: string) => void;
@@ -287,30 +257,30 @@ function Console({
   setShowPlaintext: (b: boolean) => void;
   analyzeEnabled: boolean;
   setAnalyzeEnabled: (b: boolean) => void;
-  onSample: (s: string) => void;
+  conformance: { length: number; charset: string; entropy: string; shape: string } | null;
 }) {
   const over = input.length > MAX_INPUT;
   return (
-    <div className="panel console">
-      <div className="console-head">
-        <span className="console-label">输入</span>
-        <span className={'console-count' + (over ? ' over' : '')}>
-          {input.length} / {MAX_INPUT}
+    <section className="block">
+      <div className="block-head">
+        <span className="block-title">待检验字符串</span>
+        <span className={'block-aside' + (over ? ' over-limit' : '')}>
+          {input.length} / {MAX_INPUT} 字符
         </span>
       </div>
 
-      <div className="input-shell">
+      <div className="field">
         <textarea
           value={input}
           spellCheck={false}
-          placeholder="在这里粘贴字符串…"
+          placeholder="粘贴字符串，例如 aGVsbG8gd29ybGQ= 或 5d41402abc4b2a76b9719d911017c592"
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.blur();
           }}
-          rows={8}
+          rows={6}
           autoFocus
-          aria-label="待识别的字符串"
+          aria-label="待检验字符串"
         />
         {input.length > 0 && (
           <button className="clear-btn" onClick={() => setInput('')} title="清空" aria-label="清空输入">
@@ -319,29 +289,9 @@ function Console({
         )}
       </div>
 
-      {showPlaintext && (
-        <div className="plaintext-wrap">
-          <label className="plaintext-label" htmlFor="plaintext">
-            原文（提供后可精确校验是哪种哈希）
-          </label>
-          <input
-            id="plaintext"
-            className="plaintext-input"
-            value={plaintext}
-            onChange={(e) => setPlaintext(e.target.value)}
-            placeholder="例如 hello"
-            spellCheck={false}
-          />
-        </div>
-      )}
-
-      {over && (
-        <div className="warn">输入过长（{input.length} &gt; {MAX_INPUT} 字符），为避免卡顿已暂停分析。</div>
-      )}
-
-      <div className="console-foot">
-        <div className="toggles">
-          <label className="toggle">
+      <div className="autos">
+        <div className="checks">
+          <label className="check">
             <input
               type="checkbox"
               checked={showPlaintext}
@@ -350,188 +300,208 @@ function Console({
                 if (!e.target.checked) setPlaintext('');
               }}
             />
-            <span>提供原文校验</span>
+            <span>提供原文以精确校验哈希</span>
           </label>
-          <label className="toggle">
+          <label className="check">
             <input
               type="checkbox"
               checked={analyzeEnabled}
               onChange={(e) => setAnalyzeEnabled(e.target.checked)}
             />
-            <span>即时分析</span>
+            <span>边输入边分析</span>
           </label>
         </div>
-        <span className="kbd-hint">
-          <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> 收起键盘
-        </span>
+        {conformance && !over && (
+          <span className="conformance">
+            <span>{conformance.length} 字符</span>
+            <span>{conformance.charset}</span>
+            <span>熵 {conformance.entropy}</span>
+            <span>{conformance.shape}</span>
+          </span>
+        )}
       </div>
 
-      <div className="example-block">
-        <span className="block-label">样本</span>
-        <div className="samples">
-          {SAMPLES.map((s) => (
-            <button
-              key={s.label}
-              className="sample-chip"
-              style={{ '--sample-c': CATEGORY_META[s.cat].color } as React.CSSProperties}
-              onClick={() => onSample(s.value)}
-              title={s.value}
-            >
-              <span className="sample-dot" />
-              {s.label}
-            </button>
-          ))}
+      {showPlaintext && (
+        <div className="plaintext-field">
+          <label className="plaintext-label" htmlFor="plaintext">
+            原文
+          </label>
+          <input
+            id="plaintext"
+            className="plaintext-input"
+            value={plaintext}
+            onChange={(e) => setPlaintext(e.target.value)}
+            placeholder="例如 hello；提供后能确定输入是 MD5 还是 MD4、SHA-256 还是 SHA-224"
+            spellCheck={false}
+          />
         </div>
+      )}
+
+      {over && (
+        <p className="notice">
+          输入超过 {MAX_INPUT} 字符，已暂停分析。请缩短后重试。
+        </p>
+      )}
+
+      <div className="samples">
+        <span className="samples-label">样本</span>
+        {SAMPLES.map((s) => (
+          <button
+            key={s.label}
+            className="sample"
+            style={{ '--sample-mark': CATEGORY_META[s.cat].color } as React.CSSProperties}
+            onClick={() => setInput(s.value)}
+            title={s.value}
+          >
+            {s.label}
+          </button>
+        ))}
       </div>
-    </div>
+    </section>
   );
 }
 
-function Waiting({ mode }: { mode: 'empty' | 'disabled' | 'too-long' }) {
+/* ------------------------------------------------------------------------- */
+/* 空态                                                                       */
+/* ------------------------------------------------------------------------- */
+
+function Idle({ mode, onEnable }: { mode: 'empty' | 'disabled' | 'too-long'; onEnable: () => void }) {
   const copy =
     mode === 'empty'
       ? {
-          title: '等待输入',
-          sub: '粘贴一段可疑的字符串，或在左侧点一个样本试试。识别会给出概率、依据与可解码出的明文。',
+          title: '还没有待检验的内容',
+          body: '在上方粘贴字符串，或点一个样本。识别会自动开始，无需额外操作。',
         }
       : mode === 'disabled'
         ? {
-            title: '即时分析已暂停',
-            sub: '左侧的「即时分析」当前是关闭状态。打开它，输入内容会被自动识别——无需按任何按钮。',
+            title: '边输入边分析已关闭',
+            body: '当前输入不会被自动分析。打开上方「边输入边分析」，或在下面重新开启。',
           }
         : {
             title: '输入超出分析上限',
-            sub: `当前内容超过 ${MAX_INPUT} 字符。请缩短到 ${MAX_INPUT} 字符以内，或分段粘贴后再分析。`,
+            body: `内容超过 ${MAX_INPUT} 字符。请缩短到上限以内，或分段粘贴。`,
           };
   return (
-    <div className="panel waiting">
-      <div className="wait-visual">
-        <span className="wait-ring" />
-        <span className="wait-ring r2" />
-        <span className="wait-ring r3" />
-        <span className="wait-q">{mode === 'empty' ? '?' : mode === 'disabled' ? '⏸' : '…'}</span>
-      </div>
-      <h2 className="wait-title">{copy.title}</h2>
-      <p className="wait-sub">{copy.sub}</p>
+    <section className="idle">
+      <h2 className="idle-title">{copy.title}</h2>
+      <p className="idle-body">{copy.body}</p>
+      {mode === 'disabled' && (
+        <button className="text-action" style={{ marginTop: 12 }} onClick={onEnable}>
+          重新开启分析
+        </button>
+      )}
       {mode === 'empty' && (
-        <div className="how">
-          <span className="how-step"><b>01</b>形态匹配</span>
-          <span className="how-step"><b>02</b>概率打分</span>
-          <span className="how-step"><b>03</b>逐层解码</span>
+        <>
+          <div className="idle-steps">
+            <span className="idle-step">
+              <b>形态</b>是否符合已知结构
+            </span>
+            <span className="idle-step">
+              <b>概率</b>按确定程度排出候选
+            </span>
+            <span className="idle-step">
+              <b>解码</b>逐层还原到明文
+            </span>
+          </div>
+          <div className="key-legend">
+            {CATEGORIES.map((k) => (
+              <span
+                key={k}
+                className="key-item"
+                style={{ '--key-mark': CATEGORY_META[k].color } as React.CSSProperties}
+              >
+                {CATEGORY_META[k].label}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------------- */
+/* 结论                                                                       */
+/* ------------------------------------------------------------------------- */
+
+/** 刻度尺：100 格细尺，表达概率而不是一个装饰性圆环 */
+function Scale({ probability, color }: { probability: number; color: string }) {
+  const filled = Math.round(Math.min(Math.max(probability, 0), 1) * 100);
+  return (
+    <div className="scale" style={{ '--c': color } as React.CSSProperties} aria-hidden>
+      {Array.from({ length: 100 }, (_, i) => {
+        const major = i === 0 || i === 49 || i === 99;
+        const isFilled = i < filled;
+        const cls = ['', major ? 'major' : '', isFilled ? 'filled' : '', isFilled && !major ? 'minor' : '']
+          .filter(Boolean)
+          .join(' ');
+        return <i key={i} className={cls} />;
+      })}
+    </div>
+  );
+}
+
+function Finding({
+  result,
+  onCopy,
+  copied,
+}: {
+  result: AnalysisResult;
+  onCopy: (text: string) => void;
+  copied: boolean;
+}) {
+  const top = result.top!;
+  const info = catOf(top);
+  return (
+    <section className="finding">
+      <div className="finding-label">
+        <span style={{ width: 3, height: 9, background: info.color }} />
+        结论
+      </div>
+
+      <div className="finding-verdict">
+        <div className="verdict-text">
+          <h2 className="verdict-name">{top.name}</h2>
+          <p className="verdict-note">{top.note}</p>
+          <div className="verdict-flags">
+            <span className="flag">
+              <span className="flag-mark" style={{ '--flag-mark': info.color } as React.CSSProperties} />
+              {info.label}
+            </span>
+            {top.algorithm && <span className="flag">{top.algorithm}</span>}
+            {top.verified && <span className="flag">原文校验通过</span>}
+            <button className="text-action" onClick={() => onCopy(summarize(result))}>
+              {copied ? '已复制' : '复制结论'}
+            </button>
+          </div>
+        </div>
+
+        <div className="confidence">
+          <div className="confidence-number">
+            {percent(top.probability).replace('%', '')}
+            <span className="confidence-unit">%</span>
+          </div>
+          <div className="confidence-caption">把握</div>
+          <Scale probability={top.probability} color={info.color} />
+        </div>
+      </div>
+
+      {top.evidence && top.evidence.length > 0 && (
+        <div className="detail-evidence" style={{ marginTop: 14 }}>
+          {top.evidence.map((e, i) => (
+            <span key={i}>{e}</span>
+          ))}
         </div>
       )}
-      <div className="legend">
-        {CATEGORIES.map((k) => (
-          <span
-            key={k}
-            className="legend-item"
-            style={{ '--legend-c': CATEGORY_META[k].color } as React.CSSProperties}
-          >
-            {CATEGORY_META[k].label}
-          </span>
-        ))}
-      </div>
-    </div>
+    </section>
   );
 }
 
-function Metrics({ result }: { result: AnalysisResult }) {
-  const m = result.meta;
-  if (!m) return null;
-  return (
-    <div className="report-metrics">
-      <div className="metric">
-        <span className="metric-label">长度</span>
-        <span className="metric-value">{m.inputLength}</span>
-      </div>
-      <div className="metric">
-        <span className="metric-label">字符集</span>
-        <span className="metric-value">{m.charsetName}</span>
-      </div>
-      <div className="metric">
-        <span className="metric-label">熵</span>
-        <span className="metric-value">{m.entropy.toFixed(2)} bits</span>
-      </div>
-      <div className="metric">
-        <span className="metric-label">形态</span>
-        <span className="metric-value">{m.isPureToken ? '单 token' : '含空白 / 多行'}</span>
-      </div>
-    </div>
-  );
-}
+/* ------------------------------------------------------------------------- */
+/* 候选列表                                                                   */
+/* ------------------------------------------------------------------------- */
 
-function Gauge({ probability, color }: { probability: number; color: string }) {
-  const p = Math.round(Math.min(Math.max(probability, 0), 1) * 1000) / 10;
-  return (
-    <div
-      className="gauge"
-      style={{ '--p': `${p}%`, '--c': color } as React.CSSProperties}
-      role="img"
-      aria-label={`把握 ${percent(probability)}`}
-    >
-      <div className="gauge-ring">
-        <div className="gauge-inner">
-          <span className="gauge-pct">{percent(probability)}</span>
-          <span className="gauge-cap">把握</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Verdict({
-  top,
-  candidates,
-  onPickAlt,
-  text,
-}: {
-  top: Candidate;
-  candidates: Candidate[];
-  onPickAlt: (id: string) => void;
-  text: string;
-}) {
-  const info = catOf(top);
-  const alts = candidates.slice(1, 4);
-  const { copied, copy } = useClipboard();
-  return (
-    <div className="verdict" style={{ '--c': info.color } as React.CSSProperties}>
-      <div className="verdict-body">
-        <div className="verdict-eyebrow">
-          <span className="eyebrow-dot" />
-          最可能的结论
-          <span className="cat-pill">{info.label}</span>
-          {top.verified && <span className="verified-badge"><IconCheck />原文校验通过</span>}
-          {top.algorithm && <span className="cat-pill" style={{ '--c': 'var(--text-3)' } as React.CSSProperties}>{top.algorithm}</span>}
-        </div>
-        <h2 className="verdict-name">{top.name}</h2>
-        <p className="verdict-note">{top.note}</p>
-        {top.evidence && top.evidence.length > 0 && (
-          <div className="verdict-evidence">
-            {top.evidence.map((e, i) => (
-              <span key={i} className="evidence-chip">{e}</span>
-            ))}
-          </div>
-        )}
-        {alts.length > 0 && (
-          <div className="verdict-alts">
-            其他可能
-            {alts.map((c) => (
-              <button key={c.id} className="alt-chip" onClick={() => onPickAlt(c.id)} title={c.note}>
-                {c.name} <b>{percent(c.probability)}</b>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      <Gauge probability={top.probability} color={info.color} />
-      <button className="copy-verdict" onClick={() => copy(text, 'verdict')} title="复制结论">
-        {copied === 'verdict' ? <IconCheck /> : <IconCopy />}
-      </button>
-    </div>
-  );
-}
-
-function CandidateRows({
+function Candidates({
   candidates,
   openId,
   onToggle,
@@ -545,86 +515,88 @@ function CandidateRows({
   copiedKey: string | null;
 }) {
   return (
-    <div className="rows">
+    <section className="candidates" aria-label="候选结论">
       {candidates.map((c, i) => {
         const info = catOf(c);
         const open = openId === c.id;
         return (
           <div
             key={c.id}
-            className={open ? 'row open' : 'row'}
+            className="candidate"
             style={{ '--c': info.color } as React.CSSProperties}
-            onClick={() => onToggle(c.id)}
-            role="button"
             aria-expanded={open}
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onToggle(c.id);
-              }
-            }}
           >
-            <div className="row-head">
-              <span className="row-rank">{i + 1}</span>
-              <span className="row-dot" />
-              <span className="row-name">{c.name}</span>
-              {c.verified && <span className="row-verified">已校验</span>}
-              <span className="row-note">{c.note}</span>
-              <span className="row-pct">{percent(c.probability)}</span>
+            <div
+              className="candidate-row"
+              role="button"
+              tabIndex={0}
+              onClick={() => onToggle(c.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onToggle(c.id);
+                }
+              }}
+            >
+              <span className="rank">{i + 1}</span>
+              <span className="mark" />
+              <span className="candidate-name">
+                {c.name}
+                {c.verified && <span className="candidate-verified">已校验</span>}
+              </span>
+              <span className="candidate-pct">{percent(c.probability)}</span>
               <IconChevron />
             </div>
-            <div className="row-track">
-              <div className="row-fill" style={{ width: `${Math.max(c.probability * 100, 0.4)}%` }} />
-            </div>
+
+            {!open && c.note && <div className="candidate-note-line">{c.note}</div>}
             {open && (
-              <div className="row-detail">
-                {c.evidence && c.evidence.length > 0 && (
-                  <>
-                    <span className="row-detail-label">判断依据</span>
-                    <div className="row-evidence">
-                      {c.evidence.map((e, j) => (
-                        <span key={j} className="evidence-chip">{e}</span>
-                      ))}
-                    </div>
-                  </>
-                )}
-                <div className="row-algo">
-                  类别<span>{info.label}</span>
-                  {c.algorithm && (
-                    <>
-                  算法<span>{c.algorithm}</span>
-                    </>
+              <div className="candidate-detail">
+                <div className="detail-evidence">
+                  <span className="detail-key">判断依据</span>
+                  {c.evidence && c.evidence.length > 0 ? (
+                    c.evidence.map((e, j) => <span key={j}>{e}</span>)
+                  ) : (
+                    <span>没有可进一步说明的依据</span>
                   )}
-                  <span style={{ opacity: 0.7 }}>id: {c.id}</span>
                 </div>
-                <button
-                  className="row-copy"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCopy(`${c.name}\t${percent(c.probability)}\t${c.note}`, `row-${c.id}`);
-                  }}
-                >
-                  {copiedKey === `row-${c.id}` ? <IconCheck /> : <IconCopy />}
-                  {copiedKey === `row-${c.id}` ? '已复制' : '复制此条结论'}
-                </button>
+                <div className="detail-meta">
+                  {c.note}
+                  <br />
+                  类别 {info.label}
+                  {c.algorithm ? ` · 算法 ${c.algorithm}` : ''} · id {c.id}
+                </div>
+                <div className="detail-actions">
+                  <button
+                    className="text-action"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCopy(`${c.name}\t${percent(c.probability)}\t${c.note}`, `cand-${c.id}`);
+                    }}
+                  >
+                    {copiedKey === `cand-${c.id}` ? '已复制' : '复制这条结论'}
+                  </button>
+                </div>
               </div>
             )}
           </div>
         );
       })}
-    </div>
+    </section>
   );
 }
 
-/** 解码链最后一步的单行预览：跳过 "Header: {" 这类纯标签/括号行，取第一条有内容的行 */
+/* ------------------------------------------------------------------------- */
+/* 解码链                                                                     */
+/* ------------------------------------------------------------------------- */
+
+/** 解码链末步的单行预览：跳过标签行，取第一条真正的数据 */
 function chainPreview(value: string): string {
   const lines = value
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
   for (const raw of lines) {
-    let t = raw.replace(/^[A-Za-z][A-Za-z0-9 _/()]{1,22}:\s*/, ''); // 去掉 "Header: " 这类前缀
+    let t = raw.replace(/^[A-Za-z][A-Za-z0-9 _/()]{1,22}:\s*/, '');
     t = t.replace(/^[{[]\s*/, '').replace(/[}\],;]+\s*$/, '').trim();
     if (t.length >= 3 && !/^[{}]$/.test(t)) {
       return t.replace(/\s+/g, ' ').slice(0, 64);
@@ -633,113 +605,94 @@ function chainPreview(value: string): string {
   return '';
 }
 
-function ChainStrip({ chain, onOpen }: { chain: ChainStep[]; onOpen: () => void }) {
+function ChainBrief({ chain, onOpen }: { chain: ChainStep[]; onOpen: () => void }) {
   if (chain.length === 0) return null;
-  const final = chain[chain.length - 1];
-  const preview = chainPreview(final.value);
+  const preview = chainPreview(chain[chain.length - 1].value);
   return (
-    <button className="chain-strip" onClick={onOpen} title="查看完整解码链">
-      <span className="chain-label">解码链</span>
+    <button className="chain-brief" onClick={onOpen} title="查看完整解码过程">
+      <span className="brief-key">解码</span>
       {chain.map((s, i) => (
-        <span className="chain-step" key={i}>
-          <span className="chain-dot" />
+        <span className="brief-step" key={i}>
           {s.name.replace(' 解码', '')}
-          {i < chain.length - 1 && <span className="chain-arrow">→</span>}
+          {i < chain.length - 1 && <span className="brief-arrow"> → </span>}
         </span>
       ))}
-      {preview && <span className="chain-final">= {preview}</span>}
-      <span className="chain-open">展开完整结果 →</span>
+      {preview && <span className="brief-result">= {preview}</span>}
     </button>
   );
 }
 
-function DecodeTimeline({ chain, attempts }: { chain: ChainStep[]; attempts: DecodeAttempt[] }) {
+function Decodes({ chain, attempts }: { chain: ChainStep[]; attempts: DecodeAttempt[] }) {
   const { copied, copy } = useClipboard();
-  if (chain.length === 0) {
-    return (
-      <div className="decode">
-        <div className="empty-decode">
-          <IconSpark />
-          没有可解码的层。当前内容看起来已经是最终形态（哈希、凭证或密文都无法在无密钥的情况下解开）。
-        </div>
-        <OtherDecodes attempts={attempts} chain={chain} />
-      </div>
-    );
-  }
+  const used = new Set(chain.map((s) => s.name));
+  const others = attempts.filter((a) => a.decoderOutput && !a.error && !used.has(a.name));
+
   return (
-    <div className="decode">
-      <div className="timeline">
-        {chain.map((s, i) => {
-          const isFinal = i === chain.length - 1;
+    <section className="decodes">
+      {chain.length === 0 ? (
+        <p className="decode-empty">
+          没有可解码的层。当前内容看起来已经是最终形态：哈希、凭证与密文在没有密钥的情况下都解不开，这是预期结果。
+        </p>
+      ) : (
+        chain.map((s, i) => {
+          const last = i === chain.length - 1;
           return (
-            <div key={i} className={isFinal ? 'tl-item final' : 'tl-item'}>
-              <div className="tl-rail">
-                <div className="tl-node">{i + 1}</div>
+            <div key={i} className={'decode-item' + (last ? ' decode-final' : '')}>
+              <div className="decode-index">
+                <b>{i + 1}</b>
+                层
               </div>
-              <div className="tl-card">
-                <div className="tl-head">
-                  <span className="tl-name">{s.name}</span>
-                  <span className="tl-reason">{s.reason}</span>
-                  <button
-                    className="tl-copy"
-                    onClick={() => copy(s.value, `step-${i}`)}
-                    title="复制这一步的内容"
-                    aria-label="复制这一步的内容"
-                  >
-                    {copied === `step-${i}` ? <IconCheck /> : <IconCopy />}
+              <div>
+                <div className="decode-name">{s.name}</div>
+                <div className="decode-reason">{s.reason}</div>
+                <pre className="decode-value">{s.value}</pre>
+                <div className="decode-tools">
+                  <button className="text-action" onClick={() => copy(s.value, `step-${i}`)}>
+                    {copied === `step-${i}` ? '已复制' : '复制这一步'}
                   </button>
                 </div>
-                <pre className="tl-value">{s.value}</pre>
               </div>
             </div>
           );
-        })}
-      </div>
-      <OtherDecodes attempts={attempts} chain={chain} />
-    </div>
+        })
+      )}
+
+      {others.length > 0 && (
+        <div className="other-decodes">
+          <span className="detail-key">其他可解出的结果</span>
+          <div className="other-list">
+            {others.map((a, i) => (
+              <span key={i} className="other-item">
+                {a.name.replace(' 解码', '')}
+                <em>{a.decoderOutput.replace(/\s+/g, ' ').slice(0, 24)}</em>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
-function OtherDecodes({ attempts, chain }: { attempts: DecodeAttempt[]; chain: ChainStep[] }) {
-  const used = new Set(chain.map((s) => s.name));
-  const ok = attempts.filter((a) => a.decoderOutput && !a.error && !used.has(a.name));
-  if (ok.length === 0) return null;
-  return (
-    <div className="other-decodes">
-      <span className="block-label">其他可行的解码尝试</span>
-      <div className="samples">
-        {ok.map((a, i) => (
-          <span
-            key={i}
-            className="attempt-chip"
-            title={a.decoderOutput.slice(0, 300)}
-          >
-            {a.name.replace(' 解码', '')}
-            <span className="attempt-preview">
-              {a.decoderOutput.replace(/\s+/g, ' ').slice(0, 26)}
-            </span>
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
+/* ------------------------------------------------------------------------- */
+/* Agent 接口                                                                 */
+/* ------------------------------------------------------------------------- */
 
-function AgentBar({ text }: { text: string }) {
+function ApiLine({ text }: { text: string }) {
   const { copied, copy } = useClipboard();
-  // 站点部署在子路径下（/which-encryption/），库位于同目录的 lib/
   const base = location.pathname.endsWith('/') ? location.pathname : `${location.pathname}/`;
   const libUrl = new URL('lib/which-encryption.mjs', `${location.origin}${base}`).href;
   const snippet = `const { analyze } = await import('${libUrl}');\nconsole.log(analyze(${JSON.stringify(text)}).top)`;
   return (
-    <div className="agent-bar">
-      <span className="agent-label">Agent API</span>
-      <code className="agent-code">{snippet.split('\n')[0]}</code>
-      <button className="agent-copy" onClick={() => copy(snippet, 'agent')}>
-        {copied === 'agent' ? <IconCheck /> : <IconCopy />}
-        {copied === 'agent' ? '已复制' : '复制调用'}
-      </button>
-    </div>
+    <section className="api">
+      <span className="detail-key">给 Agent 调用</span>
+      <div className="api-line">
+        <code className="api-code">{snippet.split('\n')[0]}</code>
+        <button className="text-action" onClick={() => copy(snippet, 'api')}>
+          {copied === 'api' ? '已复制' : '复制调用'}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -750,7 +703,7 @@ function AgentBar({ text }: { text: string }) {
 function App() {
   const [input, setInput] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'overview' | 'decode'>('overview');
+  const [view, setView] = useState<'candidates' | 'decode'>('candidates');
   const [plaintext, setPlaintext] = useState('');
   const [showPlaintext, setShowPlaintext] = useState(false);
   const [analyzeEnabled, setAnalyzeEnabled] = useState(true);
@@ -769,35 +722,30 @@ function App() {
     }
   }, [debounced, plaintext, analyzeEnabled]);
 
-  // 输入变化时收起展开项
   useEffect(() => {
     setOpenId(null);
   }, [debounced, plaintext]);
 
+  const conformance = result?.meta
+    ? {
+        length: result.meta.inputLength,
+        charset: result.meta.charsetName,
+        entropy: `${result.meta.entropy.toFixed(2)} bits`,
+        shape: result.meta.isPureToken ? '单 token' : '含空白或多行',
+      }
+    : null;
+
+  const idleMode: 'empty' | 'disabled' | 'too-long' =
+    !analyzeEnabled && input.trim() ? 'disabled' : input.length > MAX_INPUT ? 'too-long' : 'empty';
+
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <a className="brand" href={location.pathname} aria-label="which-encryption 首页">
-            <span className="brand-mark">{'{ }'}</span>
-            <span className="brand-text">
-              <span className="brand-name">which-encryption</span>
-              <span className="brand-sub">encryption identifier</span>
-            </span>
-          </a>
-          <nav className="topnav">
-            <a className="nav-link" href="https://github.com/JSREI/which-encryption" target="_blank" rel="noreferrer">
-              文档 <IconArrowUpRight />
-            </a>
-            <ThemeSwitch theme={theme} onChange={setTheme} />
-          </nav>
-        </div>
-      </header>
+      <Masthead theme={theme} setTheme={setTheme} />
 
-      <Hero />
+      <main className="sheet">
+        <Lede />
 
-      <div className="layout">
-        <Console
+        <InputBlock
           input={input}
           setInput={setInput}
           plaintext={plaintext}
@@ -806,90 +754,63 @@ function App() {
           setShowPlaintext={setShowPlaintext}
           analyzeEnabled={analyzeEnabled}
           setAnalyzeEnabled={setAnalyzeEnabled}
-          onSample={(s) => setInput(s)}
+          conformance={conformance}
         />
 
         {!result ? (
-          <Waiting
-            mode={
-              !analyzeEnabled && input.trim()
-                ? 'disabled'
-                : input.length > MAX_INPUT
-                  ? 'too-long'
-                  : 'empty'
-            }
-          />
+          <Idle mode={idleMode} onEnable={() => setAnalyzeEnabled(true)} />
         ) : (
-          <div className="panel report">
-            <Metrics result={result} />
-            {result.top && (
-              <Verdict
-                top={result.top}
-                candidates={result.candidates}
-                text={summarize(result)}
-                onPickAlt={(id) => {
-                  setOpenId(id);
-                  setTab('overview');
-                }}
-              />
-            )}
+          <>
+            <Finding result={result} onCopy={(t) => copy(t, 'finding')} copied={copied === 'finding'} />
 
-            <div className="tabsbar">
-              <div className="seg" role="tablist">
-                <button
-                  role="tab"
-                  aria-selected={tab === 'overview'}
-                  className="seg-btn"
-                  onClick={() => setTab('overview')}
-                >
-                  候选排序 <span className="seg-count">{result.candidates.length}</span>
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={tab === 'decode'}
-                  className="seg-btn"
-                  onClick={() => setTab('decode')}
-                >
-                  解码链 <span className="seg-count">{result.decodeChain.length}</span>
-                </button>
-              </div>
-              <span className="tabs-hint">{tab === 'overview' ? '点击某一行查看判断依据' : '每一步都可以单独复制'}</span>
+            <div className="view-switch" role="tablist">
+              <button
+                role="tab"
+                aria-selected={view === 'candidates'}
+                className="view-tab"
+                onClick={() => setView('candidates')}
+              >
+                候选排序<span className="view-count">{result.candidates.length}</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected={view === 'decode'}
+                className="view-tab"
+                onClick={() => setView('decode')}
+              >
+                解码过程<span className="view-count">{result.decodeChain.length}</span>
+              </button>
             </div>
 
-            {tab === 'overview' ? (
+            {view === 'candidates' ? (
               <>
-                <CandidateRows
+                <Candidates
                   candidates={result.candidates}
                   openId={openId}
                   onToggle={(id) => setOpenId(openId === id ? null : id)}
                   onCopy={(text, key) => copy(text, key)}
                   copiedKey={copied}
                 />
-                <ChainStrip chain={result.decodeChain} onOpen={() => setTab('decode')} />
+                <ChainBrief chain={result.decodeChain} onOpen={() => setView('decode')} />
               </>
             ) : (
-              <DecodeTimeline chain={result.decodeChain} attempts={result.attempts} />
+              <Decodes chain={result.decodeChain} attempts={result.attempts} />
             )}
 
-            <AgentBar text={input.trim()} />
-          </div>
+            <ApiLine text={input.trim()} />
+          </>
         )}
-      </div>
+      </main>
 
-      <footer className="foot">
-        <div className="foot-inner">
-          <span className="foot-privacy">
-            <IconShield />
-            所有分析均在浏览器本地完成，不会上传任何数据
-          </span>
-          <span className="foot-links">
+      <footer className="colophon">
+        <div className="colophon-inner">
+          <span>全部识别与解码在浏览器本地完成，不上传任何内容</span>
+          <span>
             <a href="https://github.com/JSREI/which-encryption" target="_blank" rel="noreferrer">
-              GitHub 仓库
-            </a>
-            <a href="https://github.com/JSREI" target="_blank" rel="noreferrer">
-              JSREI
+              JSREI / which-encryption
             </a>
           </span>
+          <span>MIT License</span>
         </div>
       </footer>
     </div>
