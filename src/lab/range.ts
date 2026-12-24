@@ -581,6 +581,8 @@ export interface StressSample {
   category: RangeSample['category'];
   /** 该形态常见于哪里 */
   usage: string;
+  /** 可选的明文：已知原文时，同长度算法可以被精确校验区分 */
+  plaintext?: string;
 }
 
 export function stressVectors(): StressSample[] {
@@ -593,11 +595,71 @@ export function stressVectors(): StressSample[] {
     { label: 'Ripple 地址', text: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh', expectId: 'xrp-address', category: 'credential', usage: 'XRP 收款地址' },
     { label: 'Dogecoin 地址', text: 'DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L', expectId: 'dogecoin-address', altIds: ['base58check'], category: 'credential', usage: 'DOGE 收款地址' },
     { label: 'Django 旧版哈希', text: 'sha256$abc$5f4dcc3b5aa765d61d8327deb882cf99', expectId: 'hash-django-legacy', category: 'hash', usage: 'Django 1.x 数据库' },
-    { label: 'SHA-3-256 摘要', text: 'a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a', category: 'hash', usage: '以太坊 / 新版摘要' },
-    { label: 'BLAKE2b-256 摘要', text: '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8', category: 'hash', usage: '现代摘要' },
-    { label: 'RIPEMD-160 摘要', text: '108f07b8382412612c048d07d13f814118445acd', category: 'hash', usage: '比特币地址中间值' },
-    { label: 'Django 新格式 sha256$', text: 'sha256$abcdefgh$5f4dcc3b5aa765d61d8327deb882cf99', category: 'hash', usage: 'Django 2.x' },
-    { label: 'yescrypt（Linux 新 shadow）', text: '$y$j9T$abcdefghijklmnopqrstuv$abcdefghijklmnopqrstuvwxyz1234567890', category: 'hash', usage: 'Debian/Ubuntu 新版 shadow' },
+    // 下面三条现在已能精确识别：提供明文后可算出对应算法并校验。
+    // 压力集约定「已支持就写 expectId」，所以这里标上，让覆盖率真实反映能力。
+    {
+      label: 'SHA-3-256 摘要',
+      text: '3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532',
+      expectId: 'hash-sha3-256',
+      category: 'hash',
+      plaintext: 'abc',
+      usage: 'NIST SHA-3 / 新版摘要',
+    },
+        {
+      label: 'BLAKE2s-256 摘要',
+      text: '508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982',
+      expectId: 'hash-blake2s256',
+      category: 'hash',
+      plaintext: 'abc',
+      usage: '现代摘要 / libsodium 生态',
+    },
+    {
+      label: 'RIPEMD-160 摘要',
+      text: '8eb208f7e05d987a9b044a8e98c6b087f15a0bfc',
+      expectId: 'hash-ripemd160',
+      category: 'hash',
+      plaintext: 'abc',
+      usage: '比特币地址中间值',
+    },
+    {
+      label: 'SM3 摘要（国密）',
+      text: '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0',
+      expectId: 'hash-sm3',
+      category: 'hash',
+      plaintext: 'abc',
+      usage: '国密改造的接口 / 证书',
+    },
+    {
+      label: 'Keccak-256（以太坊）',
+      text: '4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45',
+      expectId: 'hash-keccak256',
+      category: 'hash',
+      plaintext: 'abc',
+      usage: '以太坊交易哈希',
+    },
+    {
+      label: 'NTLM（Windows 密码）',
+      text: '8846f7eaee8fb117ad06bdd830b7586c',
+      expectId: 'hash-ntlm',
+      altIds: ['hash-md5', 'hash-md4'],
+      category: 'hash',
+      plaintext: 'password',
+      usage: 'SAM / NTDS.dit 导出',
+    },
+    {
+      label: 'Django 新格式 sha256$',
+      text: 'sha256$abcdefgh$5f4dcc3b5aa765d61d8327deb882cf99',
+      expectId: 'hash-django-legacy',
+      category: 'hash',
+      usage: 'Django 2.x',
+    },
+    {
+      label: 'yescrypt（Linux 新 shadow）',
+      text: '$y$j9T$abcdefghijklmnopqrstuv$abcdefghijklmnopqrstuvwxyz1234567890',
+      expectId: 'hash-yescrypt',
+      category: 'hash',
+      usage: 'Debian/Ubuntu 新版 shadow',
+    },
     { label: 'base85（Adobe ASCII85）', text: '<~BOu!rD]j7BEbo7~>', expectId: 'ascii85', category: 'encoding', usage: 'PDF / PostScript' },
     { label: 'uuencode', text: 'begin 644 test.bin\n#86)C\n`\nend', expectId: 'uuencode', category: 'encoding', usage: '老邮件附件' },
     { label: 'quoted-printable', text: '=E4=BD=A0=E5=A5=BD', expectId: 'quoted-printable', category: 'encoding', usage: '邮件正文 / MIME' },

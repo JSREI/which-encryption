@@ -7,7 +7,11 @@
 
 export type Category = 'encoding' | 'hash' | 'crypto' | 'data' | 'credential';
 
-export type HashAlgo = 'md5' | 'md4' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'crc32';
+export type HashAlgo =
+  | 'md5' | 'md4' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512' | 'crc32'
+  /* 同长度竞争者：仅凭长度无法区分，靠本地计算精确判定 */
+  | 'sha3-256' | 'sha3-512' | 'keccak256' | 'sha512-256'
+  | 'ripemd160' | 'sm3' | 'ntlm' | 'blake2s256';
 
 export interface CharClassStats {
   lower: number;

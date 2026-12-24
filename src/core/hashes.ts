@@ -10,9 +10,22 @@
 
 import type { HashAlgo } from './types.ts';
 import { bytesToHex, utf8Encode } from './bytes.ts';
+import { blake2s256, keccak256, ripemd160, sha3_256, sha3_512, sm3, utf16leEncode } from './hashes-ext.ts';
 
 export type { HashAlgo } from './types.ts';
-export const HASH_ALGOS: HashAlgo[] = ['md5', 'md4', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'crc32'];
+export const HASH_ALGOS: HashAlgo[] = [
+  'md5', 'md4', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'crc32',
+  'sha3-256', 'sha3-512', 'keccak256', 'sha512-256',
+  'ripemd160', 'sm3', 'ntlm', 'blake2s256',
+];
+
+/** SHA-512/256 的 IV：8 个素数的立方根小数部分（FIPS 180-4 定义） */
+const SHA512_256_H: bigint[] = [
+  BigInt('0x22312194FC2BF72C'), BigInt('0x9F555FA3C84C64C2'),
+  BigInt('0x2393B86B6F53B151'), BigInt('0x963877195940EABD'),
+  BigInt('0x96283EE2A88EFFE3'), BigInt('0xBE5E1E2553863992'),
+  BigInt('0x2B0199FC2C85B8AA'), BigInt('0x0EB72DDC81C52CA2'),
+];
 
 function rotl32(x: number, n: number): number {
   return ((x << n) | (x >>> (32 - n))) >>> 0;
@@ -520,11 +533,35 @@ export function digest(algo: HashAlgo, bytes: Uint8Array): Uint8Array {
       return sha512(bytes);
     case 'crc32':
       return crc32(bytes);
+    case 'sha3-256':
+      return sha3_256(bytes);
+    case 'sha3-512':
+      return sha3_512(bytes);
+    case 'keccak256':
+      return keccak256(bytes);
+    case 'sha512-256':
+      return sha512Core(bytes, SHA512_256_H, 32);
+    case 'ripemd160':
+      return ripemd160(bytes);
+    case 'sm3':
+      return sm3(bytes);
+    case 'ntlm':
+      // NTLM = MD4(UTF-16LE(password))；这里传入的是已编码字节
+      return md4(bytes);
+    case 'blake2s256':
+      return blake2s256(bytes);
   }
 }
 
 export function digestHex(algo: HashAlgo, input: string | Uint8Array): string {
-  const bytes = typeof input === 'string' ? utf8Encode(input) : input;
+  // NTLM 对 UTF-16LE 编码的密码求 MD4；字符串输入需先按 Windows 的编码转换。
+  // 传 Uint8Array 时视为调用方已完成编码。
+  const bytes =
+    typeof input === 'string'
+      ? algo === 'ntlm'
+        ? utf16leEncode(input)
+        : utf8Encode(input)
+      : input;
   // 异常兜底：纯 JS 实现保证不发生，但绝不能让识别流程因哈希崩溃
   try {
     return bytesToHex(digest(algo, bytes));
@@ -547,6 +584,14 @@ const HASH_BYTES: Record<HashAlgo, number> = {
   sha384: 48,
   sha512: 64,
   crc32: 4,
+  'sha3-256': 32,
+  'sha3-512': 64,
+  keccak256: 32,
+  'sha512-256': 32,
+  ripemd160: 20,
+  sm3: 32,
+  ntlm: 16,
+  blake2s256: 32,
 };
 
 export function hashBytes(algo: HashAlgo): number {

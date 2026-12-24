@@ -317,7 +317,7 @@ export function runRange(): RangeReport {
 /** 压力样本：有 expectId 的按 top1 判断是否已支持；没有 expectId 的仅记录 top */
 function runStress(): StressOutcome[] {
   return stressVectors().map((v: ReturnType<typeof stressVectors>[number]) => {
-    const r = analyze(v.text);
+    const r = analyze(v.text, v.plaintext ? { plaintext: v.plaintext } : {});
     const top = r.candidates[0]?.id ?? null;
     let supported: boolean | null = null;
     if (v.expectId) {
